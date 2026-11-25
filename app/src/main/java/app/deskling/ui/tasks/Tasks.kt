@@ -46,6 +46,9 @@ import app.deskling.container
 import app.deskling.data.Folder
 import app.deskling.data.Task
 import app.deskling.domain.Book
+import app.deskling.domain.Parse
+import app.deskling.domain.minsShort
+import app.deskling.ui.components.lerp
 import app.deskling.domain.Contexts
 import app.deskling.domain.Grow
 import app.deskling.domain.Staff
@@ -77,47 +80,35 @@ import app.deskling.ui.theme.C
 import app.deskling.ui.theme.T
 import java.time.LocalDate
 
-/** The GTD lists, each as a drawer label with its count. */
-private class Shelf(val id: String, val title: String, val icon: String, val tasks: List<Task>)
+/** The GTD lists as the drawers of a card catalogue: who minds each, and what a new slip dropped in gets. */
+private class Shelf(val id: String, val title: String, val keeper: String, val tasks: List<Task>)
 
 private fun shelves(b: Book) = listOf(
-    Shelf("today", tr("Сегодня", "Today"), "calendar", b.todayList),
-    Shelf("inbox", tr("Входящие", "Inbox"), "tray", b.inbox),
-    Shelf("soon", tr("Скоро", "Upcoming"), "hourglass", b.soon),
-    Shelf("any", tr("Без даты", "Anytime"), "folder", b.anytime),
-    Shelf("wait", tr("Жду", "Waiting"), "envelope", b.waiting),
-    Shelf("shelf", tr("Под сукном", "Shelved"), "stamp", b.shelf),
-    Shelf("someday", tr("Когда-нибудь", "Someday"), "scroll", b.someday),
-    Shelf("done", tr("Готово", "Done"), "clip", b.done.sortedByDescending { it.done }.take(200)),
+    Shelf("today", tr("Сегодня", "Today"), "secretary", b.todayList),
+    Shelf("inbox", tr("Входящие", "Inbox"), "secretary", b.inbox),
+    Shelf("soon", tr("Скоро", "Upcoming"), "clockmaker", b.soon),
+    Shelf("any", tr("Без даты", "Anytime"), "secretary", b.anytime),
+    Shelf("wait", tr("Жду", "Waiting"), "courier", b.waiting),
+    Shelf("shelf", tr("Сукно", "Shelved"), "archivist", b.shelf),
+    Shelf("someday", tr("Когда-то", "Someday"), "archivist", b.someday),
+    Shelf("done", tr("Готово", "Done"), "accountant", b.done.sortedByDescending { it.done }.take(200)),
 )
 
 /**
- * «Дела»: the lists as a row of labelled drawers, the folders as coloured tabs, and the slips of the open drawer.
- * A context filter («@звонки») shows when the list has more than one.
+ * «Дела»: a card catalogue of eight wooden drawers (all in sight, no sideways scrolling), the folder tabs,
+ * then the open drawer: its keeper's handwritten word, a line to drop a new slip straight in, and the slips –
+ * swipe right to stamp one done, left to move it on.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TasksScreen(b: Book, nav: Nav) {
+    val c = LocalContext.current.container
     val all = shelves(b)
     val cur = all.firstOrNull { it.id == nav.list } ?: all[0]
     var ctx by rememberSaveable { mutableStateOf("") }
+    fun later(t: Task) = c.write { moveTo(t, maxOf(b.today, if (t.day > 0) t.day else b.today) + 1) }
+    fun today(t: Task) = c.write { moveTo(t, b.today) }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 10.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("Дела", "Tasks"), style = T.title, modifier = Modifier.weight(1f))
-            Box(Modifier.size(42.dp).clip(CircleShape).tap { nav.push(Screen.TaskEdit()) }, contentAlignment = Alignment.Center) { Icon(Icons.PLUS, C.ink, 24.dp) }
-        }
-        // the drawers
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            all.forEach { s ->
-                val on = s.id == cur.id
-                Row(Modifier.clip(RoundedCornerShape(8.dp)).background(if (on) C.ink else C.card).border(1.dp, if (on) C.ink else C.line, RoundedCornerShape(8.dp))
-                    .tap { nav.list = s.id; ctx = "" }.padding(start = 6.dp, end = 10.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Pic("ic_${s.icon}", 22.dp)
-                    Text(s.title, style = T.smallB.copy(color = if (on) C.bg else C.ink), modifier = Modifier.padding(start = 4.dp))
-                    if (s.id != "done" && s.tasks.isNotEmpty()) Text(" ${s.tasks.size}", style = T.smallB.copy(color = if (on) C.gold else if (s.id == "inbox") C.stamp else C.mute))
-                }
-            }
-        }
+        Cabinet(all, cur.id) { nav.list = it; ctx = "" }
         Folders(b, nav)
         val ctxs = cur.tasks.map { it.context }.filter { it.isNotEmpty() }.distinct()
         if (ctxs.size > 1 || ctx.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -128,12 +119,14 @@ fun TasksScreen(b: Book, nav: Nav) {
             }
         }
         val list = cur.tasks.filter { ctx.isEmpty() || it.context == ctx }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { Keeper(b, cur) }
+            if (cur.id !in setOf("wait", "done", "shelf")) item { QuickAdd(b, cur.id) }
             item { Hint(b, cur.id, list.isEmpty()) }
             when (cur.id) {
                 "today" -> {
                     val (late, now) = list.partition { b.overdue(it) }
-                    if (late.isNotEmpty()) { item { Head(tr("Хвосты", "Overdue"), C.bad) }; items(late, key = { it.id }) { t -> Slip(b, t) { nav.push(Screen.TaskEdit(t.id)) } } }
+                    if (late.isNotEmpty()) { item { Head(tr("Хвосты", "Overdue"), C.bad) }; items(late, key = { it.id }) { t -> Slip(b, t, onLeft = { later(t) }) { nav.push(Screen.TaskEdit(t.id)) } } }
                     if (late.isNotEmpty() && now.isNotEmpty()) item { Head(tr("На сегодня", "For today")) }
                     items(now, key = { it.id }) { t -> Slip(b, t, showDay = false) { nav.push(Screen.TaskEdit(t.id)) } }
                     if (b.doneToday.isNotEmpty()) {
@@ -143,19 +136,98 @@ fun TasksScreen(b: Book, nav: Nav) {
                 }
                 "soon" -> list.groupBy { if (it.day > 0) it.day else it.deadline }.toSortedMap().forEach { (d, l) ->
                     item(key = "h$d") { Head(dayTitle(b, d)) }
-                    items(l, key = { it.id }) { t -> Slip(b, t, showDay = false) { nav.push(Screen.TaskEdit(t.id)) } }
+                    items(l, key = { it.id }) { t -> Slip(b, t, showDay = false, left = tr("на день позже", "a day later"), onLeft = { later(t) }) { nav.push(Screen.TaskEdit(t.id)) } }
                 }
                 "shelf" -> list.groupBy { LocalDate.ofEpochDay(it.shelf).withDayOfMonth(1) }.toSortedMap().forEach { (m, l) ->
                     item(key = "h$m") { Head(monthName(m.monthValue).replaceFirstChar { it.uppercase() } + if (m.year != LocalDate.now().year) " ${m.year}" else "") }
-                    items(l, key = { it.id }) { t -> Slip(b, t) { nav.push(Screen.TaskEdit(t.id)) } }
+                    items(l, key = { it.id }) { t -> Slip(b, t, left = tr("достать на сегодня", "take out today"), onLeft = { today(t) }) { nav.push(Screen.TaskEdit(t.id)) } }
                 }
                 "done" -> list.groupBy { it.doneDay }.toSortedMap(compareByDescending { it }).forEach { (d, l) ->
                     item(key = "h$d") { Head(dayTitle(b, d)) }
                     items(l, key = { it.id }) { t -> Slip(b, t, compact = true) { nav.push(Screen.TaskEdit(t.id)) } }
                 }
-                else -> items(list, key = { it.id }) { t -> Slip(b, t) { nav.push(Screen.TaskEdit(t.id)) } }
+                else -> items(list, key = { it.id }) { t -> Slip(b, t, left = tr("на сегодня", "today"), onLeft = { today(t) }) { nav.push(Screen.TaskEdit(t.id)) } }
             }
         }
+    }
+}
+
+/** The card catalogue: two rows of four oak drawers with brass label holders; the open one is pulled out a little. */
+@Composable
+private fun Cabinet(all: List<Shelf>, cur: String, onPick: (String) -> Unit) {
+    val wood = C.wood; val wood2 = C.wood2; val brass = Color(0xFFE2C27A); val brassOn = Color(0xFFF6E3B0)
+    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp).clip(RoundedCornerShape(8.dp)).background(wood2).padding(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        all.chunked(4).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                row.forEach { s ->
+                    val on = s.id == cur
+                    Column(Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(4.dp)).background(if (on) lerp(wood, Color.White, .2f) else wood)
+                        .drawBehind {
+                            drawLine(Color(0x22000000), Offset(0f, size.height * .3f), Offset(size.width, size.height * .34f), 1.dp.toPx())
+                            drawLine(Color(0x22000000), Offset(0f, size.height * .72f), Offset(size.width, size.height * .7f), 1.dp.toPx())
+                            if (on) drawRect(Color(0x44000000), Offset(0f, size.height - 3.dp.toPx()), Size(size.width, 3.dp.toPx()))
+                        }.tap { onPick(s.id) }.padding(horizontal = 4.dp, vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(s.title, style = T.tiny.copy(color = Color(0xFF3A2A18), fontSize = 11.sp, textAlign = TextAlign.Center), maxLines = 1,
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(2.dp)).background(if (on) brassOn else brass).padding(vertical = 2.dp))
+                        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(width = 14.dp, height = 5.dp).clip(RoundedCornerShape(50)).background(Color(0xFF2A1C0E).copy(alpha = .6f)))
+                            if (s.id != "done" && s.tasks.isNotEmpty()) Text(" ${s.tasks.size}", style = T.smallB.copy(color = if (s.id == "inbox") Color(0xFFFFD27A) else Color(0xFFF4ECDB), fontSize = 12.sp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Who minds the open drawer says a word about it, by hand. */
+@Composable
+private fun Keeper(b: Book, s: Shelf) {
+    val m = b.posts.first { it.kind.id == s.keeper }
+    val n = s.tasks.size
+    val text = when (s.id) {
+        "today" -> if (n == 0) tr("На сегодня пусто – самое время для «когда-нибудь».", "Nothing today – a good time for «someday».")
+            else tr("Сегодня ${count(n, "дело", "дела", "дел", "task", "tasks")}, около ${minsShort(b.sheet(b.today).planned)} работы.", "$n today, about ${minsShort(b.sheet(b.today).planned)} of work.")
+        "inbox" -> if (n == 0) tr("Входящие разобраны. Чистый стол!", "The inbox is clear. A clean desk!") else tr("Не разобрано: $n. Разложим на летучке?", "Unsorted: $n. Sort them at the briefing?")
+        "soon" -> tr("Что впереди, по дням. Смахни влево – на день позже.", "What is ahead, day by day. Swipe left – a day later.")
+        "any" -> tr("Без даты, на любой свободный час. Смахни влево – на сегодня.", "No date, any free hour. Swipe left – today.")
+        "wait" -> if (n == 0) tr("Никого не жду.", "Not waiting on anyone.") else tr("Жду ответов: $n. Напомню в пятницу.", "Waiting on $n. I will bring it up on Friday.")
+        "shelf" -> tr("Лежит под сукном. Принесу, когда придёт месяц.", "Shelved. I will bring it back when the month comes.")
+        "someday" -> tr("Идеи без срока. Загляну сюда на планёрке.", "Ideas with no date. I will look in at the review.")
+        else -> tr("Всего сделано: ${b.done.size}. Так держать!", "Done in all: ${b.done.size}. Keep it up!")
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (m.hatched) Mini(s.keeper, 34.dp) else Pic(eggOf(s.keeper), 28.dp)
+        Text(app.deskling.domain.Say.g(text), style = T.handS.copy(color = C.mute), modifier = Modifier.padding(start = 6.dp))
+    }
+}
+
+/** A line to drop a new slip straight into the open drawer; the words are read as in «Записать». */
+@Composable
+private fun QuickAdd(b: Book, list: String) {
+    val c = LocalContext.current.container
+    var text by remember(list) { mutableStateOf("") }
+    fun add() {
+        if (text.isBlank()) return
+        val line = text; text = ""
+        c.write {
+            var d = Parse.read(line, b.today, b.nowMin)
+            d = when (list) {
+                "today" -> if (d.day == 0L && d.shelf == 0L && !d.someday) d.copy(day = b.today) else d
+                "soon" -> if (d.day == 0L && d.deadline == 0L) d.copy(day = b.today + 1) else d
+                "someday" -> d.copy(someday = true)
+                else -> d
+            }
+            var t = fromDraft(d, inboxOnly = list == "inbox")
+            if (list == "any") t = t.copy(inbox = false)
+            saveTask(t)
+        }
+    }
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).border(1.5.dp, C.line, RoundedCornerShape(8.dp)).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Field(text, { text = it }, when (list) { "today" -> tr("+ дело на сегодня", "+ a task for today"); "soon" -> tr("+ на завтра или на дату", "+ for tomorrow or a date")
+            "someday" -> tr("+ идея на когда-нибудь", "+ an idea for someday"); else -> tr("+ записать сюда", "+ jot down here") }, Modifier.weight(1f))
+        if (text.isNotBlank()) Box(Modifier.size(42.dp).clip(CircleShape).tap { add() }, contentAlignment = Alignment.Center) { Icon(Icons.PLUS, C.acc, 22.dp) }
     }
 }
 

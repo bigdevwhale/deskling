@@ -5,7 +5,14 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -81,7 +88,8 @@ fun meta(b: Book, t: Task, showDay: Boolean = true): String = buildList {
  * Stamping plays the red «ИСПОЛНЕНО» and then files the slip away.
  */
 @Composable
-fun Slip(b: Book, t: Task, modifier: Modifier = Modifier, compact: Boolean = false, showDay: Boolean = true, onClick: () -> Unit) {
+fun Slip(b: Book, t: Task, modifier: Modifier = Modifier, compact: Boolean = false, showDay: Boolean = true, swipe: Boolean = true,
+         left: String = tr("на завтра", "tomorrow"), onLeft: (() -> Unit)? = null, onClick: () -> Unit) {
     val c = LocalContext.current.container
     val scope = rememberCoroutineScope()
     val stamp = remember(t.id) { Animatable(0f) }
@@ -90,8 +98,33 @@ fun Slip(b: Book, t: Task, modifier: Modifier = Modifier, compact: Boolean = fal
     val overdue = b.overdue(t)
     val tab = folderColor(b, t)
     val paper = if (done) C.card2 else C.card
-    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-    Row(Modifier.fillMaxWidth().alpha(if (gone) .35f else 1f).drawBehind {
+    // a swipe: to the right stamps it done, to the left moves it on (tomorrow, by default)
+    val dx = remember(t.id) { Animatable(0f) }
+    var w by remember { mutableStateOf(1f) }
+    fun stampIt() = scope.launch {
+        stamp.animateTo(1f, tween(260)); gone = true
+        delay(420)
+        c.complete(t)
+        c.say(tr("Исполнено: ", "Done: ") + t.title)
+    }
+    val leftAction = onLeft ?: { c.write { moveTo(t, b.today + 1); say(tr("На завтра: ", "Tomorrow: ") + t.title) } }
+    val canSwipe = swipe && !done
+    Box(modifier.fillMaxWidth().onSizeChanged { w = it.width.toFloat() }, contentAlignment = Alignment.Center) {
+    if (canSwipe && dx.value != 0f) Row(Modifier.matchParentSize().clip(RoundedCornerShape(6.dp)).background(if (dx.value > 0) C.okSoft else C.blue.copy(alpha = .15f)).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (dx.value > 0) Arrangement.Start else Arrangement.End) {
+        Text(if (dx.value > 0) tr("✓ исполнено", "✓ done") else "$left →", style = T.bodyB.copy(color = if (dx.value > 0) C.ok else C.blue))
+    }
+    Row(Modifier.fillMaxWidth().offset { IntOffset(dx.value.roundToInt(), 0) }.then(if (!canSwipe) Modifier else Modifier.pointerInput(t.id) {
+        detectHorizontalDragGestures(onDragEnd = {
+            scope.launch {
+                when {
+                    dx.value > w * .32f -> { dx.animateTo(0f, tween(150)); stampIt() }
+                    dx.value < -w * .32f -> { dx.animateTo(-w, tween(150)); leftAction(); dx.snapTo(0f) }
+                    else -> dx.animateTo(0f, tween(180))
+                }
+            }
+        }, onDragCancel = { scope.launch { dx.animateTo(0f) } }) { _, d -> scope.launch { dx.snapTo((dx.value + d).coerceIn(-w * .6f, w * .6f)) } }
+    }).alpha(if (gone) .35f else 1f).drawBehind {
         drawRoundRect(C.frame.copy(alpha = .6f), Offset(0f, 2.dp.toPx()), size, CornerRadius(6.dp.toPx()))
     }.clip(RoundedCornerShape(6.dp)).background(paper).border(1.dp, C.frame.copy(alpha = .7f), RoundedCornerShape(6.dp)).tap(onClick)
         .height(if (compact) 46.dp else 56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -99,12 +132,7 @@ fun Slip(b: Book, t: Task, modifier: Modifier = Modifier, compact: Boolean = fal
         // the box to stamp
         Box(Modifier.padding(start = 8.dp).size(26.dp).tap {
             if (done) { c.write { reopen(t) }; return@tap }
-            scope.launch {
-                stamp.animateTo(1f, tween(260)); gone = true
-                delay(420)
-                c.complete(t)
-                c.say(tr("Исполнено: ", "Done: ") + t.title)
-            }
+            stampIt()
         }, contentAlignment = Alignment.Center) {
             val ink = C.ink.copy(alpha = .55f); val red = C.stamp
             Canvas(Modifier.size(20.dp)) {
