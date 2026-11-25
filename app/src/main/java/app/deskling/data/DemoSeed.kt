@@ -118,7 +118,7 @@ object DemoSeed {
         c.settings.update { st ->
             st.copy(onboarded = true, fem = ru, items = setOf("ficus", "lamp", "globe", "clock", "cabinet", "lights", "samovar"), spent = 600,
                 ranks = b.staff.associate { it.key to it.stage }, stamps = Stamps.earned(b).map { it.id }.toSet(),
-                seen = setOf("i.home", "i.tasks", "i.desk", "i.staff", "i.task", "i.brief", "i.review"), bonus = 180)
+                seen = setOf("i.today", "i.tasks2", "i.office", "i.task", "i.brief", "i.review"), bonus = 180)
         }
     }
 }

@@ -60,24 +60,23 @@ class RenderScreens {
         val trip = tasks.first { it.trip && it.open }
         val line = if (en) "Call Peters on Friday at 3pm #Northern ~30m" else "Позвонить Петрову в пятницу в 15:00 #Северный ~30м"
         val shots = listOf(
-            "1-home" to (0 to null), "2-tasks" to (1 to "list:today"), "2b-inbox" to (1 to "list:inbox"), "2c-soon" to (1 to "list:soon"),
-            "3-trays" to (2 to "tool:0"), "3b-board" to (2 to "tool:1"), "3c-timesheet" to (2 to "tool:2"), "3d-month" to (2 to "tool:3"),
-            "4-staff" to (3 to null), "5-task" to (0 to "task:${frog.id}"), "5b-trip" to (0 to "task:${trip.id}"), "6-capture" to (0 to "capture:$line"),
-            "7-brief" to (0 to "brief"), "8-review" to (0 to "review"), "9-folder" to (1 to "folder:${folders[0].id}"), "10-member" to (3 to "member:post:secretary"),
-            "11-shop" to (0 to "shop"), "12-settings" to (0 to "settings"), "13-routine" to (0 to "routine"), "14-share" to (3 to "share"),
-            "15-member-egg" to (3 to "member:post:watchman"), "17-when" to (0 to "task:${frog.id}:when"), "17b-est" to (0 to "task:${frog.id}:est"), "17c-ctx" to (0 to "task:${frog.id}:ctx"),
+            "1-today" to (0 to null), "2-tasks" to (1 to null), "3-trays" to (1 to "tool:0"), "3b-board" to (1 to "tool:1"), "3c-month" to (1 to "tool:2"), "3d-timesheet" to (1 to "tool:3"),
+            "4-office" to (2 to null), "4b-staff" to (2 to "staff"), "5-task" to (0 to "task:${frog.id}"), "5b-trip" to (0 to "task:${trip.id}"), "6-capture" to (0 to "capture:$line"),
+            "7-brief" to (2 to "brief"), "8-review" to (2 to "review"), "9-folder" to (1 to "folder:${folders[0].id}"), "10-member" to (2 to "member:post:secretary"),
+            "11-shop" to (2 to "shop"), "12-settings" to (0 to "settings"), "13-routine" to (0 to "routine"), "14-share" to (2 to "share"),
+            "17-when" to (0 to "task:${frog.id}:when"),
         )
         for ((n, sh) in shots.withIndex()) {
             Start.tab = sh.second.first; Start.open = sh.second.second
             rule.runOnUiThread { i = n }
             shot(sh.first)
         }
-        minute = 22 * 60; Start.tab = 0; Start.open = null; rule.runOnUiThread { i = 100 }; shot("1b-home-night")
+        minute = 22 * 60; Start.tab = 2; Start.open = null; rule.runOnUiThread { i = 100 }; shot("4c-office-night")
         minute = 11 * 60
         runBlocking { c.settings.update { it.copy(items = app.deskling.domain.Decors.all.map { d -> d.id }.toSet()) } }
-        rule.runOnUiThread { i = 102 }; shot("1c-home-full")
+        rule.runOnUiThread { i = 102 }; shot("4d-office-full")
         rule.runOnUiThread { dark = true; i = 103 }; shot("16-dark")
-        Start.tab = 2; Start.open = "tool:2"; rule.runOnUiThread { i = 104 }; shot("16b-dark-timesheet")
+        Start.tab = 1; Start.open = null; rule.runOnUiThread { i = 104 }; shot("16b-dark-tasks")
         rule.runOnUiThread { dark = false; i = 105 }
         val b = runBlocking { Book(c.dao.taskList(), c.dao.folderList(), c.settings.now(), c.clock(), 11 * 60) }
         val cards = File(out.parentFile, "cards").apply { mkdirs() }

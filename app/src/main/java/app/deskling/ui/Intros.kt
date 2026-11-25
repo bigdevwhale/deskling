@@ -45,27 +45,21 @@ class Intro(val id: String, val kind: String, val title: String, val points: Lis
 /** The introduction for what is on top now: the page over the tabs, or the tab itself. */
 fun introFor(top: Screen?, tab: Int): Intro? = when (top) {
     null -> when (tab) {
-        0 -> Intro("i.home", "secretary", tr("Это ваша контора", "This is your office"), listOf(
-            tr("Синяя чернильница внизу – «Записать». Говорите или пишите как есть: «позвонить заказчику в пятницу в 15:00» – дата и время поймутся сами.",
-                "The blue inkwell below is «Jot down». Say or type it as it is: «call the client on Friday at 3pm» – the date and time get understood by themselves."),
-            tr("Утром – летучка: разбираем входящие, проверяем, влезает ли день, и выбираем трудное дело дня – самое неприятное, которое лучше сделать первым.",
-                "In the morning – the briefing: sort the inbox, check the day fits, and pick the hardest task of the day – best done first."),
-            tr("Сотрудники вылупляются, когда их работа впервые понадобится, и растут от сделанных дел. Нажмите на любого – откроется личное дело.",
-                "Staff hatch when their kind of work first comes up and grow as things get done. Tap anyone to open their file."),
-            tr("Скрепки за дела, летучки и честные дни тратятся в лавке на обстановку конторы.", "Paperclips from tasks, briefings and honest days buy furniture in the shop.")))
-        1 -> Intro("i.tasks", "folder", tr("Дела", "Tasks"), listOf(
-            tr("Ящички сверху – списки: сегодня, входящие, скоро, без даты, жду ответа, отложено, когда-нибудь.", "The drawers on top are the lists: today, inbox, upcoming, anytime, waiting, shelved, someday."),
-            tr("Цветные закладки – папки-проекты. У каждой свой делопроизводитель, он растёт с делами папки.", "The coloured tabs are project folders. Each has its own clerk, who grows with the folder's tasks."),
-            tr("Квадратик слева – поставить печать «Исполнено».", "The little box on the left stamps it «Done».")))
-        2 -> Intro("i.desk", "clockmaker", tr("Стол", "The desk"), listOf(
-            tr("Лотки – матрица Эйзенхауэра: горит, главное, поручить, мелочи.", "Trays are Eisenhower's matrix: on fire, what matters, hand off, small stuff."),
-            tr("Доска – канбан: ждёт, в работе, готово. Можно для каждой папки отдельно.", "The board is kanban: to do, doing, done. One per folder if you like."),
-            tr("Табель – обратный календарь: сначала вычитаем сон, еду, дорогу и отдых, и видно, сколько на самом деле свободно. Если план не влезает – Часовщик поставит штамп и предложит перенести лишнее.",
-                "The timesheet is a reverse calendar: sleep, meals, the commute and rest come out first, and you see what's really free. If the plan won't fit, the Clockmaker stamps it and offers to move the extra.")))
-        else -> Intro("i.staff", "accountant", tr("Штат", "The staff"), listOf(
-            tr("Шесть должностей: секретарь, курьер, архивариус, часовщик, счетовод и сторож. Пустые – это вакансии, вылупятся сами.", "Six posts: secretary, courier, archivist, clockmaker, accountant and watchman. Empty ones are vacancies – they'll hatch by themselves."),
-            tr("Печати – за сделанное, трудные дела первыми, честные дни, вечера дома вовремя и многое другое.", "Stamps – for work done, hardest tasks first, honest days, evenings home on time and more."),
-            tr("Отчёт – неделя против прошлой, двенадцать недель и открытка, чтобы поделиться.", "The report – this week against the last, twelve weeks, and a card to share.")))
+        0 -> Intro("i.today", "secretary", tr("Сегодня", "Today"), listOf(
+            tr("Здесь только дела на сегодня. Кружок справа – отметить «исполнено».", "Only today's tasks live here. The circle on the right marks one done."),
+            tr("Внизу – «Записать дело». Пишите как говорите: «позвонить заказчику в пятницу в 15:00» – дата и время поймутся сами.",
+                "At the bottom – «Jot down». Write the way you speak: «call the client on Friday at 3pm» – the date and time get understood."),
+            tr("Полоска сверху показывает, влезает ли день в свободные часы.", "The strip on top shows whether the day fits your free hours.")))
+        1 -> Intro("i.tasks2", "folder", tr("Все дела", "All tasks"), listOf(
+            tr("Все дела по разделам: входящие, скоро, без даты, жду ответа, отложено. Нажми на раздел, чтобы свернуть или раскрыть.",
+                "Everything by section: inbox, upcoming, no date, waiting, put off. Tap a section to fold it."),
+            tr("Кнопка справа сверху меняет вид: лотки «срочно – важно», доска, месяц или табель свободных часов.",
+                "The button at the top right changes the view: urgent/important trays, a board, the month or the timesheet.")))
+        else -> Intro("i.office", "accountant", tr("Контора", "The office"), listOf(
+            tr("Здесь живут сотрудники. Они вылупляются, когда их работа впервые понадобится, и растут от сделанных дел.",
+                "The staff live here. They hatch when their kind of work first comes up and grow as things get done."),
+            tr("Летучка утром, планёрка в пятницу, задания за скрепки, лавка с мебелью – всё под картинкой.",
+                "The morning briefing, the Friday review, tasks for paperclips, the furniture shop – all under the picture.")))
     }
     is Screen.TaskEdit -> Intro("i.task", "secretary", tr("Карточка дела", "A task's card"), listOf(
         tr("«К сроку» – сделать до дня, «Отложить» – убрать до нужного месяца: Архивариус сам вернёт дело на стол.", "«Due» – done by a day; «Shelf» – put away till a month: the Archivist brings it back himself."),

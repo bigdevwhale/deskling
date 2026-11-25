@@ -84,6 +84,7 @@ sealed class Screen {
     data object Shop : Screen()
     data object Settings : Screen()
     data object Routine : Screen()
+    data object Staff : Screen()
 }
 
 class Nav {
@@ -92,6 +93,8 @@ class Nav {
     var tool by mutableIntStateOf(0)
     /** The Дела tab's list. */
     var list by mutableStateOf("today")
+    /** The «Дела» view: 0 list, 1 trays, 2 board, 3 month, 4 timesheet. */
+    var view by mutableIntStateOf(0)
     /** The board's folder, 0 = all. */
     var boardFolder by mutableStateOf(0L)
     val stack = mutableStateListOf<Screen>()
@@ -129,13 +132,13 @@ fun Root(s: Settings) {
         when (val o = Start.open) {
             null -> {}
             "shop" -> nav.push(Screen.Shop); "settings" -> nav.push(Screen.Settings); "routine" -> nav.push(Screen.Routine)
-            "brief" -> nav.push(Screen.Briefing); "review" -> nav.push(Screen.Review); "share" -> nav.share = true; "capture" -> nav.capture = ""
+            "staff" -> nav.push(Screen.Staff); "brief" -> nav.push(Screen.Briefing); "review" -> nav.push(Screen.Review); "share" -> nav.share = true; "capture" -> nav.capture = ""
             else -> when {
                 o.startsWith("task:") -> o.drop(5).split(":").let { p -> nav.push(Screen.TaskEdit(p[0].toLongOrNull() ?: 0, sheet = p.getOrNull(1))) }
                 o.startsWith("folder:") -> nav.push(Screen.FolderPage(o.drop(7).toLongOrNull() ?: q.f.firstOrNull()?.id ?: 0))
                 o.startsWith("member:") -> nav.push(Screen.MemberPage(o.drop(7)))
-                o.startsWith("tool:") -> { nav.tab = 2; nav.tool = o.drop(5).toIntOrNull() ?: 0 }
-                o.startsWith("list:") -> { nav.tab = 1; nav.list = o.drop(5) }
+                o.startsWith("tool:") -> { nav.tab = 1; nav.view = (o.drop(5).toIntOrNull() ?: 0) + 1 }
+                o.startsWith("list:") -> { nav.tab = if (o.drop(5) == "today") 0 else 1; nav.view = 0 }
                 o.startsWith("capture:") -> nav.capture = o.drop(8)
             }
         }
@@ -146,16 +149,16 @@ fun Root(s: Settings) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).statusBarsPadding()) {
                 when (nav.tab) {
-                    0 -> app.deskling.ui.home.HomeScreen(b, nav)
-                    1 -> app.deskling.ui.tasks.TasksScreen(b, nav)
-                    2 -> app.deskling.ui.desk.DeskScreen(b, nav)
-                    else -> app.deskling.ui.staff.StaffScreen(b, nav)
+                    0 -> app.deskling.ui.home.TodayScreen(b, nav)
+                    1 -> app.deskling.ui.home.AllTasksScreen(b, nav)
+                    else -> app.deskling.ui.home.OfficeScreen(b, nav)
                 }
-                // the one loud thing on the screen: the red stamp that writes a task down
-                if (nav.tab == 1) Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 14.dp).size(58.dp).shadow(6.dp, RoundedCornerShape(16.dp))
-                    .clip(RoundedCornerShape(16.dp)).background(C.stamp).clickable { nav.capture = "" }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.PLUS, Color.White, 28.dp)
-                }
+            }
+            // the one way to write something down, always in the same place
+            if (nav.tab != 2) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).shadow(4.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
+                .background(C.card).clickable { nav.capture = "" }.padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(28.dp).clip(CircleShape).background(C.stamp), contentAlignment = Alignment.Center) { Icon(Icons.PLUS, Color.White, 18.dp) }
+                Text(tr("Записать дело…", "Jot down a task…"), style = T.body.copy(color = C.mute), modifier = Modifier.padding(start = 12.dp))
             }
             Dock(nav.tab, b.inbox.size) { nav.tab = it }
         }
@@ -170,6 +173,7 @@ fun Root(s: Settings) {
                 Screen.Shop -> app.deskling.ui.more.ShopPage(b, nav)
                 Screen.Settings -> app.deskling.ui.more.SettingsPage(b, nav)
                 Screen.Routine -> app.deskling.ui.more.RoutinePage(b, nav)
+                Screen.Staff -> app.deskling.ui.staff.StaffPage(b, nav)
             }
         }
         nav.capture?.let { text -> app.deskling.ui.tasks.CaptureSheet(text, b, nav) { nav.capture = null } }
@@ -188,8 +192,8 @@ fun Root(s: Settings) {
 /** The bottom bar: four places, each a pixel thing and a word; the chosen one gets its colour as a short bar on top. */
 @Composable
 private fun Dock(sel: Int, inbox: Int, onSel: (Int) -> Unit) {
-    val tabs = listOf(Triple(tr("Контора", "Office"), "desk", Color(0xFF2F6B4F)), Triple(tr("Дела", "Tasks"), "tray", Color(0xFFB8872E)),
-        Triple(tr("Стол", "Desk"), "board", Color(0xFFB5413A)), Triple(tr("Штат", "Staff"), "stamp", Color(0xFF2F4A7A)))
+    val tabs = listOf(Triple(tr("Сегодня", "Today"), "calendar", Color(0xFFB5413A)), Triple(tr("Дела", "Tasks"), "tray", Color(0xFFB8872E)),
+        Triple(tr("Контора", "Office"), "desk", Color(0xFF2F6B4F)))
     Row(Modifier.fillMaxWidth().shadow(8.dp).background(C.card).navigationBarsPadding().padding(bottom = 4.dp)) {
         tabs.forEachIndexed { i, (label, ic, color) ->
             val on = i == sel

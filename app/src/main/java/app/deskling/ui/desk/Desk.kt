@@ -91,11 +91,10 @@ import java.time.YearMonth
 
 /** «Стол»: the four tools as things on a shelf above the green cloth – the trays, the board, the timesheet's candle, the desk calendar. */
 @Composable
-fun DeskScreen(b: Book, nav: Nav) {
+fun DeskView(b: Book, nav: Nav, tool: Int) {
     Column(Modifier.fillMaxSize()) {
-        Tools(b, nav.tool) { nav.tool = it }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            when (nav.tool) {
+            when (tool) {
                 0 -> Trays(b, nav)
                 1 -> Board(b, nav)
                 2 -> Timesheet(b, nav)

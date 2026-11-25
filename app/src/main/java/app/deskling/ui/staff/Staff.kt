@@ -1,6 +1,8 @@
 package app.deskling.ui.staff
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,10 +74,14 @@ import java.time.LocalDate
 
 /** «Штат»: the staff in their frames, the stamp book, the office's report. */
 @Composable
-fun StaffScreen(b: Book, nav: Nav) {
+fun StaffPage(b: Book, nav: Nav) {
     var tab by rememberSaveable { mutableStateOf(0) }
-    Column(Modifier.fillMaxSize()) {
-        app.deskling.ui.components.Banner("banner_staff", tr("Штат", "Staff"), who = "accountant".takeIf { b.posts.first { p -> p.kind.id == it }.hatched })
+    androidx.activity.compose.BackHandler { nav.pop() }
+    Column(Modifier.fillMaxSize().background(C.bg).tap {}.statusBarsPadding().navigationBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(CircleShape).tap { nav.pop() }, contentAlignment = Alignment.Center) { app.deskling.ui.components.Icon(app.deskling.ui.components.Icons.BACK, C.ink, 22.dp) }
+            Text(tr("Штат", "Staff"), style = T.h2)
+        }
         Segments(listOf(tr("Сотрудники", "People"), tr("Печати", "Stamps"), tr("Отчёт", "Report")), tab, Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) { tab = it }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
             when (tab) {
