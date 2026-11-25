@@ -1,0 +1,303 @@
+package app.deskling.domain
+
+import app.deskling.data.Folder
+import app.deskling.data.Routine
+import app.deskling.data.Settings
+import app.deskling.data.Task
+import java.time.Instant
+import java.time.LocalDate
+
+/** How the staff grow: experience from work done. */
+object Grow {
+    /** Experience for the ranks 0 intern … 7 director. */
+    val steps = intArrayOf(0, 60, 250, 700, 1600, 3500, 7000, 14000)
+    val TOP = steps.size - 1
+    /** The ranks that wear the golden glow. */
+    const val GLOW = 5
+    const val FOLDER = 150
+
+    fun stage(xp: Int, hatched: Boolean): Int = if (!hatched) -1 else steps.indexOfLast { xp >= it }
+    fun progress(xp: Int, stage: Int): Float = if (stage < 0) 0f else if (stage >= TOP) 1f
+        else ((xp - steps[stage]).toFloat() / (steps[stage + 1] - steps[stage])).coerceIn(0f, 1f)
+
+    fun name(stage: Int): String = when (stage) {
+        -1 -> tr("Яйцо", "Egg"); 0 -> tr("Стажёр", "Intern"); 1 -> tr("Практикант", "Trainee"); 2 -> tr("Делопроизводитель", "Clerk")
+        3 -> tr("Старший делопроизводитель", "Senior clerk"); 4 -> tr("Заведующий", "Head clerk"); 5 -> tr("Начальник отдела", "Head of department")
+        6 -> tr("Советник", "Counsellor"); else -> tr("Директор", "Director")
+    }
+}
+
+/** How a member of staff looks right now. */
+enum class Mood { WORKING, HAPPY, CALM, MISSING, ASLEEP }
+
+/** The office's level from all the experience together. */
+object Level {
+    fun need(n: Int) = 250 * n * (n + 1) / 2
+    fun of(xp: Int): Int { var n = 0; while (xp >= need(n + 1)) n++; return n + 1 }
+    fun progress(xp: Int): Float { val l = of(xp); val a = need(l - 1); val b = need(l); return ((xp - a).toFloat() / (b - a)).coerceIn(0f, 1f) }
+    fun title(l: Int) = when {
+        l <= 2 -> tr("Будка", "Booth"); l <= 5 -> tr("Конторка", "Little office"); l <= 9 -> tr("Контора", "Office")
+        l <= 14 -> tr("Канцелярия", "Chancery"); l <= 19 -> tr("Управление", "Directorate"); else -> tr("Департамент", "Department")
+    }
+}
+
+/** A phone calendar event that takes time out of a day (minutes after midnight). */
+data class Ev(val day: Long, val from: Int, val to: Int, val title: String)
+
+/** One part of a day in the Табель. */
+data class Part(val kind: String, val title: String, val minutes: Int)
+
+/** A day as the Clockmaker counts it: what is taken, what is free, and what is planned in it. */
+class Sheet(val day: Long, val awake: Int, val parts: List<Part>, val free: Int, val planned: Int, val tasks: List<Task>, val left: Int) {
+    val over get() = planned - (if (left >= 0) left else free)
+    val fits get() = over <= 0
+}
+
+/** One of the staff: a post (Secretary, Courier…) or the clerk of a folder. */
+class Member(val key: String, val kind: Kind, val name: String, val xp: Int, val stage: Int, val folder: Folder? = null, val shiny: Boolean = false) {
+    val hatched get() = stage >= 0
+    val progress get() = Grow.progress(xp, stage)
+    val post get() = folder == null
+}
+
+/** The four trays on the desk: Eisenhower's matrix. */
+enum class Tray { HOT, MAIN, PASS, BIN;
+    val title get() = when (this) { HOT -> tr("Горит", "On fire"); MAIN -> tr("Главное", "What matters"); PASS -> tr("Поручить", "Hand off"); BIN -> tr("Мелочи", "Small stuff") }
+    val hint get() = when (this) {
+        HOT -> tr("срочно и важно – сделать сейчас", "urgent and important – do it now")
+        MAIN -> tr("важно, не срочно – назначить день", "important, not urgent – give it a day")
+        PASS -> tr("срочно, не важно – отдать Курьеру", "urgent, not important – give it to the Courier")
+        BIN -> tr("не срочно и не важно – когда будет время, или выбросить", "neither – when there's time, or drop it")
+    }
+    val prop get() = when (this) { HOT -> "prop_tray_hot"; MAIN -> "prop_tray_main"; PASS -> "prop_tray_pass"; BIN -> "prop_basket" }
+    companion object { fun of(t: Task) = when { t.urgent && t.important -> HOT; t.important -> MAIN; t.urgent -> PASS; else -> BIN } }
+}
+
+/**
+ * Everything worked out from the tasks, the folders and the settings, once per change. Nothing here is stored.
+ * [nowMin] is the minute of the day; [events] the phone calendar's events by day, when the user lets us read them.
+ */
+class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, val today: Long, val nowMin: Int = 12 * 60,
+           val events: Map<Long, List<Ev>> = emptyMap()) {
+    val r: Routine get() = s.routine
+    val byId = tasks.associateBy { it.id }
+    val folderById = folders.associateBy { it.id }
+    val open = tasks.filter { it.open && !it.dropped }
+    val done = tasks.filter { !it.open && !it.dropped }
+
+    // ---------- the lists ----------
+    fun shelved(t: Task) = t.shelf > today
+    fun returned(t: Task) = t.open && t.shelf in 1..today && t.day == 0L && !t.someday
+    fun overdue(t: Task) = t.open && ((t.day in 1 until today && t.lastDay < today) || (t.deadline in 1 until today))
+    /** Today's list: planned for today or before (an unfinished trip too), due today or overdue, or just back from the shelf. */
+    fun onToday(t: Task) = !t.inbox && !shelved(t) && !t.someday && (t.day in 1..today || t.deadline in 1..today || returned(t))
+    fun hot(t: Task) = t.urgent && t.important
+
+    val inbox = open.filter { it.inbox }.sortedByDescending { it.created }
+    val frog: Task? = tasks.firstOrNull { it.frog == today && !it.dropped }
+    private fun order(t: Task): Long = (if (t.frog == today) 0L else 1L) * 10_000_000L +
+        (if (overdue(t)) 0L else 1L) * 1_000_000L + (if (t.time >= 0) t.time.toLong() else 5000L) * 100L + (if (hot(t)) 0 else if (t.important) 1 else 2)
+    val todayList = open.filter { onToday(it) }.sortedBy { order(it) }
+    val doneToday = done.filter { it.doneDay == today }
+    val overdueList = open.filter { overdue(it) && !it.inbox }
+    val soon = open.filter { !it.inbox && !shelved(it) && !it.someday && !onToday(it) && (it.day > today || it.deadline > today) }
+        .sortedBy { if (it.day > 0) it.day else it.deadline }
+    val waiting = open.filter { it.waitFor.isNotBlank() && !it.inbox }
+    val shelf = open.filter { shelved(it) }.sortedBy { it.shelf }
+    val someday = open.filter { it.someday && !it.inbox }
+    val anytime = open.filter { !it.inbox && it.day == 0L && it.deadline == 0L && !shelved(it) && !returned(it) && !it.someday && it.waitFor.isBlank() }
+    val trips = open.filter { it.trip && it.lastDay >= today }.sortedBy { it.day }
+    /** A trip on now or in the next three days: the suitcase stands by the desk. */
+    val tripNear = trips.firstOrNull { it.day <= today + 3 }
+    /** The open tasks in the trays (sorted, not put aside). */
+    val trayTasks = open.filter { !it.inbox && !shelved(it) && !it.someday && !it.trip }
+    fun tray(tr: Tray) = trayTasks.filter { Tray.of(it) == tr }.sortedBy { order(it) }
+
+    fun on(day: Long) = open.filter { !it.inbox && (it.day == day || (it.trip && day in it.day..it.lastDay)) }
+    fun deadlinesOn(day: Long) = open.filter { it.deadline == day }
+    fun folderOf(t: Task) = folderById[t.folderId]
+    fun inFolder(f: Folder) = tasks.filter { it.folderId == f.id && !it.dropped }
+
+    // ---------- the Табель ----------
+    fun workday(day: Long) = LocalDate.ofEpochDay(day).dayOfWeek.value in r.workdays
+    fun est(t: Task) = if (t.estimate > 0) t.estimate else r.guess
+    fun sheet(day: Long): Sheet {
+        val awake = ((r.sleep - r.wake + 1440) % 1440).let { if (it == 0) 1440 else it }
+        val wd = LocalDate.ofEpochDay(day).dayOfWeek.value
+        val parts = ArrayList<Part>()
+        if (r.meals > 0) parts += Part("meals", tr("Еда", "Meals"), r.meals)
+        if (r.road > 0 && workday(day)) parts += Part("road", tr("Дорога", "Commute"), r.road)
+        if (r.rest > 0) parts += Part("rest", tr("Отдых", "Rest"), r.rest)
+        if (r.chores > 0) parts += Part("chores", tr("Дом", "Home"), r.chores)
+        r.blocks.filter { wd in it.days }.forEach { parts += Part("block", it.title, it.minutes) }
+        val ev = merged(events[day].orEmpty())
+        if (ev > 0) parts += Part("event", tr("Встречи", "Meetings"), ev)
+        val taken = parts.sumOf { it.minutes }
+        val free = (awake - taken).coerceAtLeast(0)
+        val list = if (day < today) done.filter { it.doneDay == day } else on(day) + (if (day == today) open.filter { onToday(it) && it.day != today } else emptyList())
+        val planned = list.distinctBy { it.id }.filter { !it.trip }.sumOf { est(it) }
+        // today: only what is left of the waking day, in proportion
+        val left = if (day != today) -1 else {
+            val gone = ((nowMin - r.wake).coerceIn(0, awake)).toFloat() / awake
+            (free * (1 - gone)).toInt()
+        }
+        return Sheet(day, awake, parts, free, planned, list.distinctBy { it.id }, left)
+    }
+    private fun merged(l: List<Ev>): Int {
+        val w0 = r.wake; val w1 = if (r.sleep > r.wake) r.sleep else 1440
+        val iv = l.map { maxOf(it.from, w0) to minOf(it.to, w1) }.filter { it.second > it.first }.sortedBy { it.first }
+        var sum = 0; var cur = -1 to -1
+        for (p in iv) { if (p.first > cur.second) { if (cur.second > cur.first) sum += cur.second - cur.first; cur = p } else cur = cur.first to maxOf(cur.second, p.second) }
+        if (cur.second > cur.first) sum += cur.second - cur.first
+        return sum
+    }
+
+    /**
+     * What to move to make [day] fit: the least pressing tasks without a set time go to the nearest days with room.
+     * Returns (task, new day) pairs; nothing hot, timed, or a trip is moved.
+     */
+    fun unload(day: Long): List<Pair<Task, Long>> {
+        val sh = sheet(day); var over = sh.over
+        if (over <= 0) return emptyList()
+        val movable = sh.tasks.filter { it.open && !hot(it) && it.time < 0 && !it.trip && it.frog != today && it.deadline != day }
+            .sortedWith(compareBy<Task> { if (it.important) 1 else 0 }.thenByDescending { it.created })
+        val room = HashMap<Long, Int>()
+        val out = ArrayList<Pair<Task, Long>>()
+        for (t in movable) {
+            if (over <= 0) break
+            var d = day + 1
+            while (d <= day + 21) {
+                if (workday(d) || !workday(day)) {
+                    val free = room.getOrPut(d) { sheet(d).let { it.free - it.planned } }
+                    if (free >= est(t) && (t.deadline == 0L || d <= t.deadline)) { room[d] = free - est(t); out += t to d; over -= est(t); break }
+                }
+                d++
+            }
+        }
+        return out
+    }
+
+    // ---------- what was done, day by day ----------
+    private fun minuteOf(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).let { it.hour * 60 + it.minute }
+    val doneByDay: Map<Long, List<Task>> = done.groupBy { it.doneDay }
+    val firstDay: Long = minOf(tasks.minOfOrNull { dayOf(it.created) } ?: today, folders.minOfOrNull { it.since } ?: today)
+
+    /** Days nothing was left behind and the work fit the free hours. */
+    val honest: Set<Long> = run {
+        val out = HashSet<Long>()
+        val last = if (nowMin >= r.close) today else today - 1
+        for ((d, l) in doneByDay) {
+            if (d > last || d < firstDay) continue
+            val left = open.any { it.day == d && !it.trip } || tasks.any { it.dropped.not() && it.done > 0 && it.day == d && it.doneDay > d }
+            if (left) continue
+            if (l.filter { !it.trip }.sumOf { est(it) } <= sheet(d).free) out += d
+        }
+        out
+    }
+    /** Workdays the work stopped by closing time. */
+    val onTime: Set<Long> = doneByDay.filter { (d, l) -> workday(d) && (d < today || nowMin >= r.close) && l.none { minuteOf(it.done) >= r.close } }.keys
+    /** Days off with no work at all (in weeks when there was work). */
+    val freeWeekends: Int = run {
+        var n = 0; var d = weekStart(firstDay)
+        while (d < today) { if (!workday(d) && doneByDay[d] == null && (1..6).any { doneByDay[d - it] != null }) n++; d++ }
+        n
+    }
+    fun frogEaten(t: Task) = t.frog > 0 && t.doneDay == t.frog
+    val frogs = done.count { frogEaten(it) }
+    val calls = done.count { it.context == "calls" }
+    val early = done.count { minuteOf(it.done) < 10 * 60 }
+    val big = done.count { it.estimate >= 120 }
+    val tripsDone = done.count { it.trip }
+    val delegatedDone = done.count { it.waitFor.isNotBlank() }
+    val archiveDone = done.count { it.shelf > 0 || it.someday }
+    val estimated = done.count { it.estimate > 0 }
+    val foldersClosed = folders.count { it.closed > 0 }
+
+    /** Workdays in a row with something done, ending today or the last workday. */
+    val streak: Int = run {
+        var d = today; var n = 0
+        if (doneByDay[d] == null) d--
+        var guard = 0
+        while (guard++ < 2000) {
+            if (!workday(d)) { if (doneByDay[d] != null) n++; d--; continue }
+            if (doneByDay[d] == null) break
+            n++; d--
+        }
+        n
+    }
+
+    // ---------- the staff ----------
+    fun xp(t: Task): Int = 10 + minOf(t.estimate, 240) / 10 + (if (frogEaten(t)) 10 else 0) + (if (t.deadline > 0 && t.doneDay <= t.deadline) 5 else 0)
+
+    private fun postXp(id: String): Pair<Int, Boolean> = when (id) {
+        "secretary" -> done.sumOf { xp(it) } + s.briefs.size * 5 to true
+        "courier" -> delegatedDone * 15 + tasks.count { it.waitFor.isNotBlank() } * 3 to tasks.any { it.waitFor.isNotBlank() }
+        "archivist" -> archiveDone * 15 + tasks.count { it.shelf > 0 || it.someday } * 3 to tasks.any { it.shelf > 0 || it.someday }
+        "clockmaker" -> honest.size * 30 + estimated * 3 to tasks.any { it.estimate > 0 }
+        "accountant" -> s.reviews.size * 60 + stampsEarned * 8 to s.reviews.isNotEmpty()
+        "watchman" -> onTime.size * 20 + freeWeekends * 15 to onTime.isNotEmpty()
+        else -> 0 to false
+    }
+
+    val posts: List<Member> by lazy {
+        Staff.posts.map { k ->
+            val (x, h) = postXp(k.id)
+            Member("post:${k.id}", k, s.names[k.id] ?: k.defaultName, x, Grow.stage(x, h), shiny = k.id in s.shiny)
+        }
+    }
+    val clerks: List<Member> by lazy {
+        folders.map { f ->
+            val l = inFolder(f).filter { !it.open }
+            val x = l.sumOf { xp(it) } + (if (f.closed > 0) Grow.FOLDER else 0)
+            Member("folder:${f.id}", Staff.of(f.species) ?: Staff.clerks[0], f.name, x, Grow.stage(x, l.isNotEmpty() || f.closed > 0), f, f.shiny)
+        }
+    }
+    val staff: List<Member> get() = posts + clerks
+    fun member(key: String) = staff.firstOrNull { it.key == key }
+    val secretary get() = posts[0]
+    val totalXp: Int by lazy { staff.sumOf { it.xp } }
+    val level: Int by lazy { Level.of(totalXp) }
+
+    /** Office hours: before opening and after closing the staff sleep (the Watchman doesn't). */
+    val night get() = nowMin >= r.close + 60 || nowMin < r.open - 60 || !workday(today) && nowMin >= 21 * 60
+    fun mood(m: Member): Mood {
+        if (m.kind.id == "watchman") return if (night || nowMin >= r.close) Mood.WORKING else Mood.CALM
+        if (night) return Mood.ASLEEP
+        val f = m.folder
+        val busy = when {
+            f != null -> doneToday.any { it.folderId == f.id }
+            m.kind.id == "secretary" -> doneToday.isNotEmpty()
+            m.kind.id == "courier" -> doneToday.any { it.waitFor.isNotBlank() }
+            m.kind.id == "archivist" -> doneToday.any { it.shelf > 0 || it.someday }
+            m.kind.id == "clockmaker" -> doneToday.any { it.estimate > 0 }
+            else -> false
+        }
+        if (busy) return Mood.HAPPY
+        if (f != null && f.closed == 0L && inFolder(f).any { overdue(it) }) return Mood.MISSING
+        return when (m.kind.id) {
+            "secretary" -> if (inbox.isNotEmpty() || todayList.isNotEmpty()) Mood.WORKING else Mood.CALM
+            "courier" -> if (waiting.isNotEmpty()) Mood.WORKING else Mood.CALM
+            "archivist" -> if (open.any { returned(it) }) Mood.WORKING else Mood.CALM
+            "clockmaker" -> if (!sheet(today).fits) Mood.WORKING else Mood.CALM
+            else -> if (f != null && open.any { it.folderId == f.id && onToday(it) }) Mood.WORKING else Mood.CALM
+        }
+    }
+
+    /** Who stands in the office: the Secretary, the posts that have hatched (eggs on the shelf), the clerks of open folders. */
+    val onStage: List<Member> by lazy {
+        val p = posts.filter { it.hatched }
+        val c = clerks.filter { it.folder?.closed == 0L }.sortedByDescending { m -> inFolder(m.folder!!).maxOfOrNull { maxOf(it.done, it.created) } ?: 0L }
+        (p + c).take(9)
+    }
+
+    // ---------- paperclips ----------
+    val stamps: List<Stamp> by lazy { Stamps.earned(this) }
+    private val stampsEarned: Int get() = Stamps.earnedCount(this)
+    val earned: Int by lazy { done.size * 2 + frogs * 5 + honest.size * 5 + s.briefs.size * 3 + s.reviews.size * 10 + onTime.size * 2 + s.bonus + stamps.size * 5 }
+    val clips: Int get() = earned - s.spent
+
+    val week = weekStart(today)
+    fun doneIn(from: Long, to: Long) = done.filter { it.doneDay in from..to }
+    val reviewDue get() = week !in s.reviews && LocalDate.ofEpochDay(today).dayOfWeek.value >= 5
+    val briefDue get() = today !in s.briefs && workday(today) && nowMin >= r.open - 120 && nowMin < r.close
+}

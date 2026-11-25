@@ -1,0 +1,114 @@
+package app.deskling.data
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Insert
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * A project folder on the desk and its clerk. [species] is a clerk kind from Staff.clerks; [name] the clerk's name.
+ * [color] is the folder's tab colour (RGB). A closed folder ([closed] day) keeps its clerk in the album.
+ */
+@Entity
+data class Folder(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val species: String,
+    val name: String,
+    val color: Long,
+    val since: Long,             // the day it was opened
+    val order: Int = 0,
+    val closed: Long = 0,        // the day the project was finished, 0 = going
+    val shiny: Boolean = false,
+    val note: String = "",
+)
+
+/**
+ * One piece of work. All the GTD lists, the trays and the board are views of these fields:
+ *  - [inbox]: written down, not sorted at a briefing yet;
+ *  - [day] (+ [time]): planned for that day; [deadline]: must be done by that day;
+ *  - [shelf]: put aside «под сукно» until that day (the Archivist brings it back); [someday]: maybe one day;
+ *  - [waitFor]: handed to someone or waiting for their answer (the Courier's);
+ *  - [urgent]/[important]: the Eisenhower trays; [stage]: the board column (0 waiting, 1 in work);
+ *  - [kind] 1 is a business trip from [day] to [until]; [checks] its packing list (or any task's checklist):
+ *    one item per line, «1» or «0» first for done or not.
+ * [done] is when it was finished (ms), 0 open; [dropped] means thrown away rather than done.
+ */
+@Entity
+data class Task(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val note: String = "",
+    val folderId: Long = 0,
+    val created: Long,           // ms
+    val inbox: Boolean = true,
+    val day: Long = 0,
+    val time: Int = -1,          // minutes after midnight, −1 none
+    val deadline: Long = 0,
+    val shelf: Long = 0,
+    val someday: Boolean = false,
+    val urgent: Boolean = false,
+    val important: Boolean = false,
+    val stage: Int = 0,
+    val context: String = "",
+    val estimate: Int = 0,       // minutes, 0 not said
+    val waitFor: String = "",
+    val kind: Int = 0,
+    val until: Long = 0,
+    val remind: Long = 0,        // ms of the reminder, 0 none
+    val repeat: String = "",     // "" once, "d" daily, "wd" weekdays, "w" weekly, "m" monthly, "y" yearly
+    val checks: String = "",
+    val done: Long = 0,
+    val doneDay: Long = 0,
+    val frog: Long = 0,          // the day it was named the frog of the day
+    val dropped: Boolean = false,
+    val order: Int = 0,
+) {
+    val open get() = done == 0L
+    val trip get() = kind == 1
+    val dated get() = day > 0
+    /** The checklist as (text, ticked) pairs. */
+    val items: List<Pair<String, Boolean>> get() = checks.lines().filter { it.length > 1 }.map { it.drop(1) to (it[0] == '1') }
+    fun withItems(l: List<Pair<String, Boolean>>) = copy(checks = l.filter { it.first.isNotBlank() }.joinToString("\n") { (if (it.second) "1" else "0") + it.first })
+    /** The last day a trip takes (a one-day thing ends on its day). */
+    val lastDay get() = if (trip && until > day) until else day
+}
+
+@Dao
+interface Desk {
+    @Query("SELECT * FROM Task ORDER BY `order`, id") fun tasks(): Flow<List<Task>>
+    @Query("SELECT * FROM Task ORDER BY `order`, id") suspend fun taskList(): List<Task>
+    @Query("SELECT * FROM Task WHERE id = :id") suspend fun task(id: Long): Task?
+    @Query("SELECT * FROM Folder ORDER BY `order`, id") fun folders(): Flow<List<Folder>>
+    @Query("SELECT * FROM Folder ORDER BY `order`, id") suspend fun folderList(): List<Folder>
+
+    @Insert suspend fun insert(t: Task): Long
+    @Update suspend fun update(t: Task)
+    @Insert suspend fun insert(f: Folder): Long
+    @Update suspend fun update(f: Folder)
+
+    @Query("DELETE FROM Task WHERE id = :id") suspend fun deleteTask(id: Long)
+    @Query("DELETE FROM Folder WHERE id = :id") suspend fun deleteFolder(id: Long)
+    @Query("UPDATE Task SET folderId = 0 WHERE folderId = :id") suspend fun unfile(id: Long)
+
+    @Query("DELETE FROM Task") suspend fun clearTasks()
+    @Query("DELETE FROM Folder") suspend fun clearFolders()
+    @Insert suspend fun insertTasks(l: List<Task>)
+    @Insert suspend fun insertFolders(l: List<Folder>)
+}
+
+@Database(entities = [Task::class, Folder::class], version = 1, exportSchema = true)
+abstract class Db : RoomDatabase() {
+    abstract fun dao(): Desk
+
+    companion object {
+        fun create(ctx: Context) = Room.databaseBuilder(ctx, Db::class.java, "deskling.db").build()
+    }
+}

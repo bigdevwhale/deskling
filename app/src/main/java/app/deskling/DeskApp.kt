@@ -1,0 +1,201 @@
+package app.deskling
+
+import android.app.Application
+import android.content.Context
+import androidx.room.withTransaction
+import app.deskling.data.Backup
+import app.deskling.data.Db
+import app.deskling.data.Folder
+import app.deskling.data.SettingsStore
+import app.deskling.data.Task
+import app.deskling.domain.Book
+import app.deskling.domain.Decors
+import app.deskling.domain.Draft
+import app.deskling.domain.Lang
+import app.deskling.domain.Parse
+import app.deskling.domain.Say
+import app.deskling.domain.Staff
+import app.deskling.domain.Tray
+import app.deskling.domain.dayOf
+import app.deskling.domain.today
+import app.deskling.domain.weekStart
+import app.deskling.domain.tr
+import app.deskling.notify.Alarms
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import kotlin.random.Random
+
+class AppContainer(context: Context) {
+    val app: Context = context.applicationContext
+    val db = Db.create(app)
+    val dao = db.dao()
+    val settings = SettingsStore(app)
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val news = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    private val lock = Mutex()
+    /** The day the office lives by; the demo moves it while seeding. */
+    @Volatile var clock: () -> Long = { today() }
+    @Volatile var minute: () -> Int = { LocalTime.now().let { it.hour * 60 + it.minute } }
+    /** The moment «now» in ms (the demo's seed sets it into the past). */
+    @Volatile var nowMs: () -> Long = { System.currentTimeMillis() }
+
+    fun write(block: suspend AppContainer.() -> Unit) { scope.launch { block() } }
+    fun say(s: String) { news.tryEmit(s) }
+
+    suspend fun book(): Book = Book(dao.taskList(), dao.folderList(), settings.now(), clock(), minute())
+
+    // ---------- tasks ----------
+
+    /** One line from the capture field: understood by the Secretary and filed. A line with no date goes to the inbox. */
+    suspend fun capture(line: String, inboxOnly: Boolean = false): Task? {
+        if (line.isBlank()) return null
+        val d = Parse.read(line, clock(), minute())
+        return saveTask(fromDraft(d, inboxOnly))
+    }
+
+    suspend fun fromDraft(d: Draft, inboxOnly: Boolean = false): Task {
+        val folder = if (d.folder.isBlank()) 0L else folderFor(d.folder)
+        val sorted = !inboxOnly && (d.day > 0 || d.deadline > 0 || d.shelf > 0 || d.someday || d.waitFor.isNotBlank())
+        return Task(title = d.title.ifBlank { tr("Без названия", "Untitled") }, folderId = folder, created = nowMs(), inbox = !sorted,
+            day = d.day, time = d.time, deadline = d.deadline, shelf = d.shelf, someday = d.someday, urgent = d.urgent, important = d.important,
+            context = d.context, estimate = d.estimate, waitFor = d.waitFor, kind = if (d.trip) 1 else 0, until = d.until, repeat = d.repeat,
+            remind = if (d.time >= 0 && d.day > 0) at(d.day, d.time) else if (d.remind && d.day > 0) at(d.day, settings.now().routine.open) else 0)
+    }
+
+    /** A folder by a tag word: the first whose title starts with it, or a new one with a fresh clerk. */
+    private suspend fun folderFor(tag: String): Long {
+        val l = dao.folderList()
+        l.firstOrNull { it.closed == 0L && it.title.equals(tag, true) }?.let { return it.id }
+        l.firstOrNull { it.closed == 0L && it.title.startsWith(tag, true) }?.let { return it.id }
+        val used = l.filter { it.closed == 0L }.map { it.species }.toSet()
+        val k = Staff.clerks.firstOrNull { it.id !in used } ?: Staff.clerks.random()
+        return saveFolder(Folder(title = tag.replaceFirstChar { it.uppercase() }, species = k.id, name = k.defaultName,
+            color = Staff.colors[l.size % Staff.colors.size], since = clock()))
+    }
+
+    fun at(day: Long, min: Int): Long = LocalDate.ofEpochDay(day).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() + min * 60_000L
+
+    suspend fun saveTask(t: Task): Task = lock.withLock {
+        val fixed = t.copy(until = if (t.trip && t.until < t.day) t.day else t.until)
+        val id = if (t.id == 0L) dao.insert(fixed.copy(order = (dao.taskList().maxOfOrNull { it.order } ?: 0) + 1)) else { dao.update(fixed); t.id }
+        val out = fixed.copy(id = id)
+        Alarms.sync(app, out)
+        out
+    }
+
+    /** Done: stamped, and a repeating task puts its next copy on the desk. */
+    suspend fun complete(t: Task) {
+        val now = nowMs()
+        saveTask(t.copy(done = now, doneDay = dayOf(now), stage = 2, inbox = false))
+        next(t)?.let { saveTask(it) }
+    }
+    suspend fun reopen(t: Task) = saveTask(t.copy(done = 0, doneDay = 0, stage = 1, dropped = false))
+    suspend fun drop(t: Task) = saveTask(t.copy(dropped = true))
+    suspend fun deleteTask(t: Task) = lock.withLock { dao.deleteTask(t.id); Alarms.cancel(app, t.id) }
+
+    private fun next(t: Task): Task? {
+        if (t.repeat.isEmpty()) return null
+        val base = if (t.day > 0) t.day else if (t.deadline > 0) t.deadline else clock()
+        val d = LocalDate.ofEpochDay(base)
+        val n = when (t.repeat) {
+            "d" -> base + 1; "wd" -> Parse.nextWorkday(base); "w" -> base + 7
+            "m" -> d.plusMonths(1).toEpochDay(); "y" -> d.plusYears(1).toEpochDay(); else -> return null
+        }
+        val shift = n - base
+        return t.copy(id = 0, done = 0, doneDay = 0, frog = 0, stage = 0, created = nowMs(), checks = t.withItems(t.items.map { it.first to false }).checks,
+            day = if (t.day > 0) n else 0, deadline = if (t.deadline > 0) t.deadline + shift else 0, until = if (t.until > 0) t.until + shift else 0,
+            remind = if (t.remind > 0) t.remind + shift * 86_400_000L else 0)
+    }
+
+    suspend fun moveTo(t: Task, day: Long) = saveTask(t.copy(day = day, inbox = false, shelf = if (day > 0) 0 else t.shelf, someday = false,
+        remind = if (t.time >= 0 && day > 0) at(day, t.time) else if (t.remind > 0 && t.day > 0 && day > 0) t.remind + (day - t.day) * 86_400_000L else t.remind))
+    suspend fun toTray(t: Task, tray: Tray) = saveTask(t.copy(inbox = false, urgent = tray == Tray.HOT || tray == Tray.PASS, important = tray == Tray.HOT || tray == Tray.MAIN))
+    suspend fun shelve(t: Task, day: Long) = saveTask(t.copy(shelf = day, day = 0, inbox = false, someday = false))
+    suspend fun someday(t: Task) = saveTask(t.copy(someday = true, day = 0, inbox = false))
+    suspend fun setStage(t: Task, stage: Int) = if (stage >= 2) complete(t) else { saveTask(t.copy(stage = stage, inbox = false)); Unit }
+
+    /** One frog a day: naming another takes the mark off the first. */
+    suspend fun setFrog(t: Task?) = lock.withLock {
+        val d = clock()
+        dao.taskList().filter { it.frog == d && it.open }.forEach { dao.update(it.copy(frog = 0)) }
+        if (t != null) dao.update(t.copy(frog = d, day = if (t.day == 0L || t.day > d) d else t.day, inbox = false))
+    }
+
+    /** The Табель's «make it fit»: the moves Book.unload suggests. */
+    suspend fun unload(moves: List<Pair<Task, Long>>) { moves.forEach { (t, d) -> moveTo(t, d) } }
+
+    // ---------- folders ----------
+
+    suspend fun saveFolder(f: Folder): Long = lock.withLock {
+        if (f.id == 0L) dao.insert(f.copy(order = (dao.folderList().maxOfOrNull { it.order } ?: -1) + 1, shiny = Random.nextInt(40) == 0))
+        else { dao.update(f); f.id }
+    }
+    suspend fun deleteFolder(f: Folder) = lock.withLock { dao.unfile(f.id); dao.deleteFolder(f.id) }
+
+    // ---------- the briefing, the review ----------
+
+    suspend fun briefed() = settings.update { it.copy(briefs = it.briefs + clock()) }
+    suspend fun reviewed() = settings.update { it.copy(reviews = it.reviews + weekStart(clock())) }
+
+    // ---------- quests, the shop ----------
+
+    suspend fun claim(key: String, reward: Int) = settings.update { if (key in it.claimed) it else it.copy(claimed = it.claimed + key, bonus = it.bonus + reward) }
+
+    suspend fun buy(id: String): Boolean = lock.withLock {
+        val d = Decors.byId[id] ?: return@withLock false
+        val b = book()
+        if (id in b.s.items || b.clips < d.price || b.level < d.level) return@withLock false
+        settings.update { it.copy(spent = it.spent + d.price, items = it.items + id) }
+        true
+    }
+    /** Shine ink for a member of staff: a post's key or a folder's clerk. */
+    suspend fun shine(key: String): Boolean = lock.withLock {
+        val b = book()
+        if (b.clips < Decors.SHINY) return@withLock false
+        if (key.startsWith("post:")) settings.update { it.copy(spent = it.spent + Decors.SHINY, shiny = it.shiny + key.drop(5)) }
+        else { val f = b.folderById[key.drop(7).toLongOrNull()] ?: return@withLock false
+            settings.update { it.copy(spent = it.spent + Decors.SHINY) }; dao.update(f.copy(shiny = true)) }
+        true
+    }
+
+    suspend fun told(rank: Pair<String, Int>? = null, stamps: Set<String>? = null) = settings.update {
+        it.copy(ranks = if (rank != null) it.ranks + rank else it.ranks, stamps = if (stamps != null) it.stamps + stamps else it.stamps)
+    }
+
+    // ---------- a copy in a file ----------
+
+    suspend fun backup(): Backup = lock.withLock { Backup(dao.taskList(), dao.folderList(), settings.now()) }
+
+    /** Everything here gives way to what the file holds: all of it, or, if something fails, none of it. */
+    suspend fun restore(b: Backup) = lock.withLock {
+        db.withTransaction {
+            dao.clearTasks(); dao.clearFolders()
+            dao.insertFolders(b.folders); dao.insertTasks(b.tasks)
+        }
+        settings.update { b.settings }
+        Say.fem = b.settings.fem
+        Alarms.syncAll(app)
+    }
+}
+
+class DeskApp : Application() {
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        Lang.ru = resources.configuration.locales[0].language == "ru"
+        container = AppContainer(this)
+        container.scope.launch { Say.fem = container.settings.now().fem }
+    }
+}
+
+val Context.container: AppContainer get() = (applicationContext as DeskApp).container

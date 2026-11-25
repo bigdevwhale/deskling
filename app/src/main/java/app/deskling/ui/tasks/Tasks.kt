@@ -1,0 +1,321 @@
+package app.deskling.ui.tasks
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.deskling.container
+import app.deskling.data.Folder
+import app.deskling.data.Task
+import app.deskling.domain.Book
+import app.deskling.domain.Contexts
+import app.deskling.domain.Grow
+import app.deskling.domain.Staff
+import app.deskling.domain.count
+import app.deskling.domain.fmtDay
+import app.deskling.domain.fmtDayYear
+import app.deskling.domain.monthName
+import app.deskling.domain.tr
+import app.deskling.domain.weekday
+import app.deskling.ui.Nav
+import app.deskling.ui.Screen
+import app.deskling.ui.art.Creature
+import app.deskling.ui.art.Mini
+import app.deskling.ui.art.Pic
+import app.deskling.ui.art.eggOf
+import app.deskling.ui.art.frameOf
+import app.deskling.ui.components.Btn
+import app.deskling.ui.components.Empty
+import app.deskling.ui.components.Field
+import app.deskling.ui.components.Ghost
+import app.deskling.ui.components.Icon
+import app.deskling.ui.components.Icons
+import app.deskling.ui.components.Page
+import app.deskling.ui.components.Popup
+import app.deskling.ui.components.Section
+import app.deskling.ui.components.card
+import app.deskling.ui.components.tap
+import app.deskling.ui.theme.C
+import app.deskling.ui.theme.T
+import java.time.LocalDate
+
+/** The GTD lists, each as a drawer label with its count. */
+private class Shelf(val id: String, val title: String, val icon: String, val tasks: List<Task>)
+
+private fun shelves(b: Book) = listOf(
+    Shelf("today", tr("Сегодня", "Today"), "calendar", b.todayList),
+    Shelf("inbox", tr("Входящие", "Inbox"), "tray", b.inbox),
+    Shelf("soon", tr("Скоро", "Upcoming"), "hourglass", b.soon),
+    Shelf("any", tr("Без даты", "Anytime"), "folder", b.anytime),
+    Shelf("wait", tr("Жду", "Waiting"), "envelope", b.waiting),
+    Shelf("shelf", tr("Под сукном", "Shelved"), "stamp", b.shelf),
+    Shelf("someday", tr("Когда-нибудь", "Someday"), "scroll", b.someday),
+    Shelf("done", tr("Готово", "Done"), "clip", b.done.sortedByDescending { it.done }.take(200)),
+)
+
+/**
+ * «Дела»: the lists as a row of labelled drawers, the folders as coloured tabs, and the slips of the open drawer.
+ * A context filter («@звонки») shows when the list has more than one.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TasksScreen(b: Book, nav: Nav) {
+    val all = shelves(b)
+    val cur = all.firstOrNull { it.id == nav.list } ?: all[0]
+    var ctx by rememberSaveable { mutableStateOf("") }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 10.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Дела", "Tasks"), style = T.title, modifier = Modifier.weight(1f))
+            Box(Modifier.size(42.dp).clip(CircleShape).tap { nav.push(Screen.TaskEdit()) }, contentAlignment = Alignment.Center) { Icon(Icons.PLUS, C.ink, 24.dp) }
+        }
+        // the drawers
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            all.forEach { s ->
+                val on = s.id == cur.id
+                Row(Modifier.clip(RoundedCornerShape(8.dp)).background(if (on) C.ink else C.card).border(1.dp, if (on) C.ink else C.line, RoundedCornerShape(8.dp))
+                    .tap { nav.list = s.id; ctx = "" }.padding(start = 6.dp, end = 10.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Pic("ic_${s.icon}", 22.dp)
+                    Text(s.title, style = T.smallB.copy(color = if (on) C.bg else C.ink), modifier = Modifier.padding(start = 4.dp))
+                    if (s.id != "done" && s.tasks.isNotEmpty()) Text(" ${s.tasks.size}", style = T.smallB.copy(color = if (on) C.gold else if (s.id == "inbox") C.stamp else C.mute))
+                }
+            }
+        }
+        Folders(b, nav)
+        val ctxs = cur.tasks.map { it.context }.filter { it.isNotEmpty() }.distinct()
+        if (ctxs.size > 1 || ctx.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            (listOf("") + ctxs).forEach { k ->
+                val on = k == ctx
+                Text(if (k.isEmpty()) tr("все", "all") else "@" + Contexts.title(k), style = T.smallB.copy(color = if (on) C.acc else C.mute),
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) C.accSoft else Color.Transparent).tap { ctx = k }.padding(horizontal = 10.dp, vertical = 4.dp))
+            }
+        }
+        val list = cur.tasks.filter { ctx.isEmpty() || it.context == ctx }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { Hint(b, cur.id, list.isEmpty()) }
+            when (cur.id) {
+                "today" -> {
+                    val (late, now) = list.partition { b.overdue(it) }
+                    if (late.isNotEmpty()) { item { Head(tr("Хвосты", "Overdue"), C.bad) }; items(late, key = { it.id }) { t -> Slip(b, t) { nav.push(Screen.TaskEdit(t.id)) } } }
+                    if (late.isNotEmpty() && now.isNotEmpty()) item { Head(tr("На сегодня", "For today")) }
+                    items(now, key = { it.id }) { t -> Slip(b, t, showDay = false) { nav.push(Screen.TaskEdit(t.id)) } }
+                    if (b.doneToday.isNotEmpty()) {
+                        item { Head(tr("Сделано сегодня · ${b.doneToday.size}", "Done today · ${b.doneToday.size}")) }
+                        items(b.doneToday.sortedByDescending { it.done }, key = { "d${it.id}" }) { t -> Slip(b, t, compact = true) { nav.push(Screen.TaskEdit(t.id)) } }
+                    }
+                }
+                "soon" -> list.groupBy { if (it.day > 0) it.day else it.deadline }.toSortedMap().forEach { (d, l) ->
+                    item(key = "h$d") { Head(dayTitle(b, d)) }
+                    items(l, key = { it.id }) { t -> Slip(b, t, showDay = false) { nav.push(Screen.TaskEdit(t.id)) } }
+                }
+                "shelf" -> list.groupBy { LocalDate.ofEpochDay(it.shelf).withDayOfMonth(1) }.toSortedMap().forEach { (m, l) ->
+                    item(key = "h$m") { Head(monthName(m.monthValue).replaceFirstChar { it.uppercase() } + if (m.year != LocalDate.now().year) " ${m.year}" else "") }
+                    items(l, key = { it.id }) { t -> Slip(b, t) { nav.push(Screen.TaskEdit(t.id)) } }
+                }
+                "done" -> list.groupBy { it.doneDay }.toSortedMap(compareByDescending { it }).forEach { (d, l) ->
+                    item(key = "h$d") { Head(dayTitle(b, d)) }
+                    items(l, key = { it.id }) { t -> Slip(b, t, compact = true) { nav.push(Screen.TaskEdit(t.id)) } }
+                }
+                else -> items(list, key = { it.id }) { t -> Slip(b, t) { nav.push(Screen.TaskEdit(t.id)) } }
+            }
+        }
+    }
+}
+
+fun dayTitle(b: Book, d: Long): String = when (d - b.today) {
+    0L -> tr("Сегодня", "Today"); 1L -> tr("Завтра", "Tomorrow"); -1L -> tr("Вчера", "Yesterday")
+    else -> "${fmtDayYear(d)}, ${weekday(d)}".replaceFirstChar { it.uppercase() }
+}
+
+@Composable
+private fun Head(text: String, color: Color = C.mute) = Text(text.uppercase(), style = T.sec.copy(color = color), modifier = Modifier.padding(top = 8.dp, start = 2.dp))
+
+/** What the drawer is for, said once by whoever minds it; shown when the drawer is empty. */
+@Composable
+private fun Hint(b: Book, id: String, empty: Boolean) {
+    if (!empty) return
+    val (who, text) = when (id) {
+        "today" -> "secretary" to tr("На сегодня пусто. Нажми «Записать» внизу – и скажи, что надо сделать.", "Nothing for today. Tap «Jot down» below and say what needs doing.")
+        "inbox" -> "secretary" to tr("Входящие пусты. Всё без даты попадает сюда, а на летучке мы его разбираем.", "The inbox is empty. Anything without a date lands here, and we sort it at the briefing.")
+        "soon" -> "clockmaker" to tr("Здесь будут дела с датой и сроком – по дням.", "Dated tasks and deadlines will be here, day by day.")
+        "any" -> "secretary" to tr("Дела без даты, которые можно сделать в любой день.", "Tasks without a date, to do any day.")
+        "wait" -> "courier" to tr("Пусто. Когда отдашь дело кому-то или будешь ждать ответа – напиши «жду ответа от Ивана», и я прослежу.", "Nothing here. When you hand something off or wait for an answer, write «waiting for Ivan» and I'll keep an eye on it.")
+        "shelf" -> "archivist" to tr("Ничего не отложено. Напиши «напомнить в марте» – уберу под сукно и принесу в нужный месяц.", "Nothing shelved. Write «in March» and I'll put it away and bring it back that month.")
+        "someday" -> "archivist" to tr("«Когда-нибудь» – для идей без срока. Загляну сюда на пятничной планёрке.", "«Someday» is for ideas with no date. I'll look in here at the Friday review.")
+        else -> "accountant" to tr("Сделанное будет копиться здесь.", "What's done piles up here.")
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 30.dp), verticalAlignment = Alignment.CenterVertically) {
+        val m = b.posts.first { it.kind.id == who }
+        if (m.hatched) Creature(who, 2, 84.dp) else Pic(eggOf(who), 50.dp)
+        Text(app.deskling.domain.Say.g(text), style = T.handS.copy(color = C.mute), modifier = Modifier.padding(start = 10.dp))
+    }
+}
+
+/** The project folders as tabs sticking up out of a box; the last tab opens a new folder. */
+@Composable
+private fun Folders(b: Book, nav: Nav) {
+    val open = b.folders.filter { it.closed == 0L }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(top = 2.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.Bottom) {
+        open.forEach { f ->
+            val col = Color(0xFF000000 or f.color)
+            val n = b.open.count { it.folderId == f.id }
+            Row(Modifier.drawBehind {
+                val p = Path().apply { moveTo(0f, size.height); lineTo(6.dp.toPx(), 0f); lineTo(size.width - 6.dp.toPx(), 0f); lineTo(size.width, size.height); close() }
+                drawPath(p, col.copy(alpha = .22f)); drawRect(col, Offset(0f, size.height - 3.dp.toPx()), Size(size.width, 3.dp.toPx()))
+            }.tap { nav.push(Screen.FolderPage(f.id)) }.padding(start = 10.dp, end = 12.dp, top = 3.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Mini(f.species, 22.dp)
+                Text(f.title, style = T.smallB, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 3.dp))
+                if (n > 0) Text(" $n", style = T.tiny)
+            }
+        }
+        Row(Modifier.clip(RoundedCornerShape(6.dp)).border(1.dp, C.line, RoundedCornerShape(6.dp)).tap { nav.push(Screen.FolderEdit()) }.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.PLUS, C.mute, 14.dp)
+            Text(tr("папка", "folder"), style = T.smallB.copy(color = C.mute), modifier = Modifier.padding(start = 3.dp))
+        }
+    }
+}
+
+// ---------------- a folder ----------------
+
+/** A project folder: its clerk, its tasks, its board; a project can be handed in («Сдать проект») and the clerk keeps the credit. */
+@Composable
+fun FolderPage(id: Long, b: Book, nav: Nav) {
+    val c = LocalContext.current.container
+    val f = b.folderById[id] ?: run { nav.pop(); return }
+    val m = b.clerks.first { it.folder?.id == id }
+    val tasks = b.inFolder(f)
+    val open = tasks.filter { it.open }.sortedBy { if (it.day > 0) it.day else Long.MAX_VALUE }
+    val done = tasks.filter { !it.open }.sortedByDescending { it.done }
+    var closing by remember { mutableStateOf(false) }
+    Page(f.title, { nav.pop() }, action = {
+        Box(Modifier.size(44.dp).clip(CircleShape).tap { nav.push(Screen.FolderEdit(id)) }, contentAlignment = Alignment.Center) { Icon(Icons.EDIT, C.ink, 20.dp) }
+    }) {
+        val col = Color(0xFF000000 or f.color)
+        Row(Modifier.fillMaxWidth().card(color = col.copy(alpha = .12f)).tap { nav.push(Screen.MemberPage(m.key)) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (m.hatched) Creature(f.species, frameOf(m.stage, b.mood(m)), 96.dp, shiny = m.shiny) else Pic(eggOf(f.species), 70.dp)
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                Text(m.name, style = T.h2)
+                Text(if (m.hatched) Grow.name(m.stage) else tr("Вылупится с первым сделанным делом папки", "Hatches with the folder's first task done"), style = T.small)
+                if (f.closed > 0) Text(tr("Проект сдан ${fmtDay(f.closed)}", "Delivered on ${fmtDay(f.closed)}"), style = T.smallB.copy(color = C.stamp), modifier = Modifier.padding(top = 4.dp))
+                else Text(tr("${open.size} в работе · ${done.size} готово", "${open.size} open · ${done.size} done"), style = T.smallB, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+        if (f.note.isNotBlank()) Text(f.note, style = T.hand, modifier = Modifier.padding(top = 10.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Btn(tr("Дело в папку", "Add a task"), Modifier.weight(1f), small = true) { nav.push(Screen.TaskEdit(folder = id)) }
+            Ghost(tr("Доска", "Board"), Modifier.weight(1f), small = true) { nav.boardFolder = id; nav.tab = 2; nav.tool = 1; nav.stack.clear() }
+        }
+        if (open.isNotEmpty()) { Section(tr("В работе", "Open")); Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { open.forEach { t -> Slip(b, t) { nav.push(Screen.TaskEdit(t.id)) } } } }
+        if (done.isNotEmpty()) { Section(tr("Сделано · ${done.size}", "Done · ${done.size}")); Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { done.take(30).forEach { t -> Slip(b, t, compact = true) { nav.push(Screen.TaskEdit(t.id)) } } } }
+        if (open.isEmpty() && done.isEmpty()) Empty(tr("Папка пуста. Добавь дело или напиши «#${f.title}» в строке записи.", "The folder is empty. Add a task or write «#${f.title}» when jotting down."))
+        Spacer(Modifier.height(16.dp))
+        if (f.closed == 0L) Ghost(tr("Сдать проект", "Hand in the project"), Modifier.fillMaxWidth(), color = C.stamp) { closing = true }
+        else Ghost(tr("Вернуть проект в работу", "Reopen the project"), Modifier.fillMaxWidth()) { c.write { saveFolder(f.copy(closed = 0)) } }
+    }
+    if (closing) Popup({ closing = false }) {
+        Text(tr("Сдать проект?", "Hand in the project?"), style = T.h2)
+        Text(tr("Папка уйдёт в архив, а ${m.name} получит премию: +${Grow.FOLDER} опыта. Открытые дела останутся в списках.",
+            "The folder goes to the archive and ${m.name} gets a bonus: +${Grow.FOLDER} experience. Open tasks stay on the lists."), style = T.body, modifier = Modifier.padding(top = 6.dp))
+        Spacer(Modifier.height(14.dp))
+        Btn(tr("Сдать", "Hand in"), Modifier.fillMaxWidth(), color = C.stamp) { closing = false; c.write { saveFolder(f.copy(closed = clock())); say(tr("Проект «${f.title}» сдан!", "Project «${f.title}» delivered!")) } }
+    }
+}
+
+/** A new folder or its edit: title, tab colour, the clerk and their name. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun FolderEditPage(id: Long, b: Book, nav: Nav) {
+    val c = LocalContext.current.container
+    val old = b.folderById[id]
+    val used = b.folders.filter { it.closed == 0L && it.id != id }.map { it.species }.toSet()
+    var title by rememberSaveable { mutableStateOf(old?.title ?: "") }
+    var species by rememberSaveable { mutableStateOf(old?.species ?: (Staff.clerks.firstOrNull { it.id !in used } ?: Staff.clerks[0]).id) }
+    var name by rememberSaveable { mutableStateOf(old?.name ?: "") }
+    var color by rememberSaveable { mutableStateOf(old?.color ?: Staff.colors[b.folders.size % Staff.colors.size]) }
+    var note by rememberSaveable { mutableStateOf(old?.note ?: "") }
+    var del by remember { mutableStateOf(false) }
+    val kind = Staff.of(species)!!
+    Page(if (old == null) tr("Новая папка", "New folder") else tr("Папка", "Folder"), { nav.pop() }) {
+        Text(tr("Проект или большая тема: «Отчёт за квартал», «Ремонт», «Клиент Иванов».", "A project or a big topic: «Quarterly report», «Renovation», «Client Ivanov»."), style = T.small)
+        Field(title, { title = it }, tr("Название", "Title"), Modifier.fillMaxWidth().padding(top = 10.dp), autoFocus = old == null)
+        Section(tr("Цвет закладки", "Tab colour"))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Staff.colors.forEach { col ->
+                Box(Modifier.size(28.dp).clip(CircleShape).background(Color(0xFF000000 or col)).border(3.dp, if (col == color) C.ink else Color.Transparent, CircleShape).tap { color = col })
+            }
+        }
+        Section(tr("Делопроизводитель", "The clerk"))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Creature(species, 2, 90.dp)
+            Column(Modifier.padding(start = 10.dp).weight(1f)) {
+                Text(kind.title, style = T.h3)
+                Text(kind.about, style = T.small)
+            }
+        }
+        FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Staff.clerks.forEach { k ->
+                val on = k.id == species
+                Box(Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(if (on) C.accSoft else C.card).border(if (on) 2.dp else 1.dp, if (on) C.acc else C.line, RoundedCornerShape(10.dp))
+                    .tap { species = k.id; if (name.isBlank() || Staff.clerks.any { it.defaultName == name }) name = "" }, contentAlignment = Alignment.Center) {
+                    Mini(k.id, 44.dp, dim = false)
+                    if (k.id in used && !on) Box(Modifier.align(Alignment.TopEnd).padding(3.dp).size(8.dp).clip(CircleShape).background(C.mute))
+                }
+            }
+        }
+        Field(name, { name = it }, tr("Имя: ${kind.defaultName}", "Name: ${kind.defaultName}"), Modifier.fillMaxWidth().padding(top = 10.dp))
+        Field(note, { note = it }, tr("Заметка к проекту (необязательно)", "A note on the project (optional)"), Modifier.fillMaxWidth().padding(top = 8.dp), single = false)
+        Spacer(Modifier.height(16.dp))
+        Btn(tr("Сохранить", "Save"), Modifier.fillMaxWidth(), enabled = title.isNotBlank()) {
+            val f = (old ?: Folder(title = "", species = species, name = "", color = color, since = c.clock())).copy(title = title.trim(), species = species,
+                name = name.trim().ifBlank { kind.defaultName }, color = color, note = note.trim())
+            c.write { val nid = saveFolder(f); if (old == null) { nav.replace(Screen.FolderPage(nid)) } else nav.pop() }
+        }
+        if (old != null) Ghost(tr("Удалить папку", "Delete the folder"), Modifier.fillMaxWidth().padding(top = 8.dp), color = C.bad) { del = true }
+    }
+    if (del && old != null) Popup({ del = false }) {
+        Text(tr("Удалить папку?", "Delete the folder?"), style = T.h2)
+        Text(tr("Дела останутся, просто без папки. ${old.name} уйдёт из штата.", "The tasks stay, just without a folder. ${old.name} leaves the staff."), style = T.body, modifier = Modifier.padding(top = 6.dp))
+        Spacer(Modifier.height(14.dp))
+        Btn(tr("Удалить", "Delete"), Modifier.fillMaxWidth(), color = C.bad) { del = false; c.write { deleteFolder(old) }; nav.stack.clear() }
+    }
+}
+

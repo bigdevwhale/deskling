@@ -1,0 +1,111 @@
+package app.deskling.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** A fixed thing in the week the Табель takes out before tasks: the gym on Tuesdays 19–20:30, a class. [days] are ISO weekdays 1..7. */
+data class Block(val title: String, val from: Int, val to: Int, val days: Set<Int>) {
+    val minutes get() = ((to - from + 1440) % 1440).coerceAtLeast(0)
+    fun json(): JSONObject = JSONObject().put("t", title).put("f", from).put("to", to).put("d", JSONArray(days.toList()))
+    companion object { fun of(j: JSONObject) = Block(j.optString("t"), j.optInt("f"), j.optInt("to"), j.optJSONArray("d")?.let { a -> (0 until a.length()).map { a.getInt(it) }.toSet() } ?: emptySet()) }
+}
+
+/**
+ * The day as the Clockmaker sees it: what is taken before any task. Times are minutes after midnight.
+ * [open]/[close] are office hours: the briefing comes at [open], the Watchman locks up at [close].
+ */
+data class Routine(
+    val wake: Int = 7 * 60,
+    val sleep: Int = 23 * 60,
+    val meals: Int = 90,
+    val road: Int = 60,          // on workdays only
+    val rest: Int = 90,
+    val chores: Int = 45,
+    val workdays: Set<Int> = setOf(1, 2, 3, 4, 5),
+    val open: Int = 9 * 60,
+    val close: Int = 18 * 60,
+    val blocks: List<Block> = emptyList(),
+    val calendar: Boolean = false, // also take the phone calendar's events out
+    val guess: Int = 30,         // what a task without an estimate is taken to need
+    val set: Boolean = false,    // the user has looked at it at least once
+) {
+    fun json(): JSONObject = JSONObject().put("wake", wake).put("sleep", sleep).put("meals", meals).put("road", road).put("rest", rest).put("chores", chores)
+        .put("workdays", JSONArray(workdays.toList())).put("open", open).put("close", close).put("blocks", JSONArray(blocks.map { it.json() }))
+        .put("calendar", calendar).put("guess", guess).put("set", set)
+    companion object {
+        fun of(j: JSONObject?): Routine {
+            if (j == null) return Routine()
+            val d = Routine()
+            return Routine(j.optInt("wake", d.wake), j.optInt("sleep", d.sleep), j.optInt("meals", d.meals), j.optInt("road", d.road), j.optInt("rest", d.rest),
+                j.optInt("chores", d.chores), j.optJSONArray("workdays")?.let { a -> (0 until a.length()).map { a.getInt(it) }.toSet() } ?: d.workdays,
+                j.optInt("open", d.open), j.optInt("close", d.close), j.optJSONArray("blocks")?.let { a -> (0 until a.length()).map { Block.of(a.getJSONObject(it)) } } ?: emptyList(),
+                j.optBoolean("calendar"), j.optInt("guess", d.guess), j.optBoolean("set"))
+        }
+    }
+}
+
+/** Everything that isn't a task or a folder. */
+data class Settings(
+    val onboarded: Boolean = false,
+    val fem: Boolean = false,                    // «сделала» rather than «сделал»
+    val theme: String = "system",
+    val seen: Set<String> = emptySet(),          // introductions read
+    val spent: Int = 0,                          // paperclips spent in the shop
+    val bonus: Int = 0,                          // paperclips from quests claimed
+    val claimed: Set<String> = emptySet(),       // "d:<day>:<quest>", "w:<week>:<quest>", chests "d:<day>:chest"
+    val items: Set<String> = emptySet(),         // decorations bought
+    val ranks: Map<String, Int> = emptyMap(),    // the rank last celebrated, per staff key ("post:courier", "folder:12")
+    val stamps: Set<String> = emptySet(),        // stamps already celebrated
+    val names: Map<String, String> = emptyMap(), // the posts' names given by the user
+    val shiny: Set<String> = emptySet(),         // posts recoloured with the shine ink
+    val routine: Routine = Routine(),
+    val briefs: Set<Long> = emptySet(),          // days a morning briefing was held
+    val reviews: Set<Long> = emptySet(),         // Mondays of the weeks a Friday review was held
+    val contexts: List<String> = emptyList(),    // own contexts besides the four standard ones
+    val digest: Boolean = true,                  // the morning list at office opening
+    val closing: Boolean = true,                 // the Watchman's word at closing time
+    val sent: Map<String, Long> = emptyMap(),    // the day each daily note was last sent
+    val returned: Set<Long> = emptySet(),        // shelved tasks already brought back (ids)
+) {
+    fun json(): JSONObject = JSONObject().apply {
+        put("onboarded", onboarded); put("fem", fem); put("theme", theme); put("seen", JSONArray(seen.toList()))
+        put("spent", spent); put("bonus", bonus); put("claimed", JSONArray(claimed.toList())); put("items", JSONArray(items.toList()))
+        put("ranks", JSONObject().apply { ranks.forEach { (k, v) -> put(k, v) } }); put("stamps", JSONArray(stamps.toList()))
+        put("names", JSONObject().apply { names.forEach { (k, v) -> put(k, v) } }); put("shiny", JSONArray(shiny.toList()))
+        put("routine", routine.json()); put("briefs", JSONArray(briefs.toList())); put("reviews", JSONArray(reviews.toList()))
+        put("contexts", JSONArray(contexts)); put("digest", digest); put("closing", closing)
+        put("sent", JSONObject().apply { sent.forEach { (k, v) -> put(k, v) } }); put("returned", JSONArray(returned.toList()))
+    }
+
+    companion object {
+        fun of(j: JSONObject): Settings {
+            fun list(k: String) = j.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
+            fun longs(k: String) = j.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getLong(it) } }?.toSet() ?: emptySet()
+            fun ints(k: String) = j.optJSONObject(k)?.let { o -> o.keys().asSequence().associateWith { o.getInt(it) } } ?: emptyMap()
+            fun strs(k: String) = j.optJSONObject(k)?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } } ?: emptyMap()
+            return Settings(j.optBoolean("onboarded"), j.optBoolean("fem"), j.optString("theme", "system"), list("seen").toSet(),
+                j.optInt("spent"), j.optInt("bonus"), list("claimed").toSet(), list("items").toSet(), ints("ranks"), list("stamps").toSet(),
+                strs("names"), list("shiny").toSet(), Routine.of(j.optJSONObject("routine")), longs("briefs"), longs("reviews"), list("contexts"),
+                j.optBoolean("digest", true), j.optBoolean("closing", true),
+                j.optJSONObject("sent")?.let { o -> o.keys().asSequence().associateWith { o.getLong(it) } } ?: emptyMap(), longs("returned"))
+        }
+    }
+}
+
+private val Context.store by preferencesDataStore("deskling")
+private val KEY = stringPreferencesKey("settings")
+
+class SettingsStore(private val ctx: Context) {
+    val settings: Flow<Settings> = ctx.store.data.map { p -> p[KEY]?.let { runCatching { Settings.of(JSONObject(it)) }.getOrNull() } ?: Settings() }
+    suspend fun now(): Settings = settings.first()
+    suspend fun update(f: (Settings) -> Settings) { ctx.store.edit { p ->
+        val cur = p[KEY]?.let { runCatching { Settings.of(JSONObject(it)) }.getOrNull() } ?: Settings()
+        p[KEY] = f(cur).json().toString() } }
+}
