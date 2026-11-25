@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -280,31 +281,75 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
 
     androidx.activity.compose.BackHandler { back() }
     Column(Modifier.fillMaxSize().background(C.bg).tap {}.statusBarsPadding().navigationBarsPadding().imePadding()) {
-        // the header
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(CircleShape).tap { back() }, contentAlignment = Alignment.Center) { Icon(Icons.BACK, C.ink, 22.dp) }
-            Text(if (old == null) tr("Новое дело", "New task") else if (!t.open) tr("Сделано", "Done") else tr("Дело", "Task"), style = T.h2, modifier = Modifier.weight(1f).padding(start = 4.dp))
-            if (old != null) Box(Modifier.size(44.dp).clip(CircleShape).tap { del = true }, contentAlignment = Alignment.Center) { Icon(Icons.TRASH, C.mute, 20.dp) }
-        }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            Field(t.title, { t = t.copy(title = it) }, tr("Что сделать", "What to do"), Modifier.fillMaxWidth(), style = T.h3, single = false, autoFocus = old == null && t.title.isEmpty())
-            Field(t.note, { t = t.copy(note = it) }, tr("Заметка, телефон, ссылка…", "A note, a phone number, a link…"), Modifier.fillMaxWidth().padding(top = 6.dp), single = false)
-            // the form
-            Column(Modifier.fillMaxWidth().padding(top = 12.dp).card()) {
-                Line("calendar", tr("Когда", "When"), whenText(b, t)) { sheet = "when" }
-                Line("folder", tr("Папка", "Folder"), b.folderById[t.folderId]?.title ?: tr("без папки", "none"), lead = b.folderById[t.folderId]?.let { f -> { Mini(f.species, 26.dp) } }) { sheet = "folder" }
-                if (!t.trip) Line("tray", tr("Лоток", "Tray"), Tray.of(t).title + when { t.urgent && t.important -> " · !!"; t.urgent || t.important -> " · !"; else -> "" }) { sheet = "tray" }
-                Line("hourglass", tr("Займёт", "Takes"), if (t.estimate > 0) "≈ " + minsShort(t.estimate) else tr("не знаю", "not sure")) { sheet = "est" }
-                Line("phone", tr("Где / как", "Where / how"), if (t.context.isNotEmpty()) "@" + Contexts.title(t.context) else tr("неважно", "anywhere")) { sheet = "ctx" }
-                Line("envelope", tr("Жду ответа", "Waiting for"), t.waitFor.ifBlank { "—" }) { sheet = "wait" }
-                if (t.day > 0) {
-                    Line("bell", tr("Напомнить", "Remind"), remindText(b, t, c)) { sheet = "remind" }
-                    Line("scroll", tr("Повтор", "Repeat"), repeatName(t.repeat)) { sheet = "repeat" }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            // the header: the folder's colour, the clerk at work, the task's marks
+            val folder = b.folderById[t.folderId]
+            val tint = folder?.let { Color(0xFF000000 or it.color) } ?: C.acc
+            Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(tint.copy(alpha = .28f), tint.copy(alpha = .08f))))) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(44.dp).clip(CircleShape).tap { back() }, contentAlignment = Alignment.Center) { Icon(Icons.BACK, C.ink, 22.dp) }
+                    Spacer(Modifier.weight(1f))
+                    if (old != null) Box(Modifier.size(44.dp).clip(CircleShape).tap { del = true }, contentAlignment = Alignment.Center) { Icon(Icons.TRASH, C.mute, 20.dp) }
                 }
-                Line("clip", if (t.trip) tr("В дорогу", "To pack") else tr("Пункты", "Checklist"),
-                    if (items.isEmpty()) "—" else "${items.count { it.second }} / ${items.size}", last = true) { sheet = "items" }
+                Creature(clerkOf(b, t), if (!t.open) 4 else if (b.overdue(t)) 1 else 3, 128.dp, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp))
+                Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 12.dp, end = 150.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(folder?.let { "${it.name} · ${it.title}" } ?: tr("Секретарь · без папки", "Secretary · no folder"), style = T.smallB.copy(color = C.ink.copy(alpha = .7f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (old == null) Badge(tr("новое дело", "new task"), C.acc)
+                        if (!t.open) Badge(tr("исполнено", "done"), C.stamp)
+                        if (t.frog == b.today && t.open) Badge(tr("🐸 лягушка дня", "🐸 frog of the day"), C.ok)
+                        if (b.overdue(t)) Badge(tr("просрочено", "overdue"), C.bad)
+                        if (t.open && !t.trip && (t.urgent || t.important)) Badge(Tray.of(t).title.lowercase(), if (t.urgent) C.bad else C.gold)
+                        if (t.trip) Badge(tr("командировка", "business trip"), C.blue)
+                        if (t.waitFor.isNotBlank()) Badge(tr("жду ответа", "waiting"), C.blue)
+                    }
+                }
             }
-            Spacer(Modifier.height(12.dp))
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                Field(t.title, { t = t.copy(title = it) }, tr("Что сделать", "What to do"), Modifier.fillMaxWidth().padding(top = 10.dp), style = T.h2, single = false, autoFocus = old == null && t.title.isEmpty())
+                Field(t.note, { t = t.copy(note = it) }, tr("Заметка, телефон, ссылка…", "A note, a phone number, a link…"), Modifier.fillMaxWidth().padding(top = 6.dp), single = false)
+                // the four main things as tiles
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Tile(tr("Когда", "When"), Modifier.weight(1f), { sheet = "when" }) { CalPage(b, t) }
+                    Tile(tr("Папка", "Folder"), Modifier.weight(1f), { sheet = "folder" }) {
+                        Mini(clerkOf(b, t), 52.dp)
+                        Text(folder?.title ?: tr("без папки", "none"), style = T.smallB, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!t.trip) Tile(tr("Лоток", "Tray"), Modifier.weight(1f), { sheet = "tray" }) {
+                        Pic(Tray.of(t).prop, 48.dp)
+                        Text(Tray.of(t).title, style = T.smallB.copy(color = when (Tray.of(t)) { Tray.HOT -> C.bad; Tray.MAIN -> C.gold; Tray.PASS -> C.blue; else -> C.ink }))
+                    }
+                    Tile(tr("Займёт", "Takes"), Modifier.weight(1f), { sheet = "est" }) {
+                        Pic("prop_hourglass", 48.dp, grey = t.estimate == 0)
+                        Text(if (t.estimate > 0) "≈ " + minsShort(t.estimate) else tr("не знаю", "not sure"), style = T.smallB)
+                    }
+                }
+                // the rest as short lines
+                Column(Modifier.fillMaxWidth().padding(top = 10.dp).card()) {
+                    Line("phone", tr("Где / как", "Where / how"), if (t.context.isNotEmpty()) "@" + Contexts.title(t.context) else tr("неважно", "anywhere")) { sheet = "ctx" }
+                    Line("envelope", tr("Жду ответа", "Waiting for"), t.waitFor.ifBlank { "—" }) { sheet = "wait" }
+                    if (t.day > 0) {
+                        Line("bell", tr("Напомнить", "Remind"), remindText(b, t, c)) { sheet = "remind" }
+                        Line("scroll", tr("Повтор", "Repeat"), repeatName(t.repeat)) { sheet = "repeat" }
+                    }
+                    Line("clip", if (t.trip) tr("В дорогу", "To pack") else tr("Пункты", "Checklist"),
+                        if (items.isEmpty()) tr("добавить", "add") else "${items.count { it.second }} / ${items.size}", last = true) { sheet = "items" }
+                }
+                // the checklist right here, to tick without opening anything
+                if (items.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    items.forEachIndexed { i, (txt, on) ->
+                        Row(Modifier.fillMaxWidth().tap { items[i] = txt to !on }.padding(vertical = 5.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(22.dp).clip(CircleShape).then(if (on) Modifier.background(C.stamp) else Modifier.border(1.5.dp, C.ink.copy(alpha = .3f), CircleShape)), contentAlignment = Alignment.Center) {
+                                if (on) Icon(Icons.CHECK, Color.White, 14.dp)
+                            }
+                            Text(txt, style = T.body.copy(color = if (on) C.mute else C.ink), modifier = Modifier.padding(start = 10.dp))
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
         }
         // the stamps at the bottom
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -456,6 +501,45 @@ private fun remindText(b: Book, t: Task, c: app.deskling.AppContainer): String {
         at - 900_000L -> tr("за 15 минут", "15 min before"); at - 3_600_000L -> tr("за час", "an hour before")
         else -> tr("накануне", "the day before")
     }
+}
+
+/** A small coloured label in the header. */
+@Composable
+private fun Badge(text: String, color: Color) {
+    Text(text, style = T.tiny.copy(color = Color.White, fontSize = androidx.compose.ui.unit.TextUnit(11f, androidx.compose.ui.unit.TextUnitType.Sp)),
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(color).padding(horizontal = 8.dp, vertical = 3.dp))
+}
+
+/** A tile of the form: a small caption, then a picture and a word, all of it a button. */
+@Composable
+private fun Tile(label: String, modifier: Modifier, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Column(modifier.height(118.dp).card().tap(onClick).padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, style = T.tiny, modifier = Modifier.fillMaxWidth())
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) { content() }
+    }
+}
+
+/** «Когда» as a page of a tear-off calendar: the month on a red band, the day large, the weekday and the time; other kinds as words. */
+@Composable
+private fun CalPage(b: Book, t: Task) {
+    val day = if (t.day > 0) t.day else if (t.deadline > 0) t.deadline else if (t.shelf > 0) t.shelf else 0L
+    if (day == 0L || t.someday) {
+        Pic("ic_calendar", 46.dp, grey = true)
+        Text(if (t.someday) tr("когда-нибудь", "someday") else tr("без даты", "no date"), style = T.smallB.copy(color = C.mute))
+        return
+    }
+    val d = LocalDate.ofEpochDay(day)
+    Column(Modifier.size(width = 64.dp, height = 62.dp).clip(RoundedCornerShape(6.dp)).background(Color.White).border(1.dp, C.line, RoundedCornerShape(6.dp)),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(monthShort(d.monthValue), style = T.tiny.copy(color = Color.White), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().background(C.stamp).padding(vertical = 1.dp))
+        Text(if (t.shelf > 0 && t.day == 0L) "1" else "${d.dayOfMonth}", style = T.num.copy(color = Color(0xFF1F262B)))
+    }
+    Text(when {
+        t.day == 0L && t.deadline > 0 -> tr("срок, ", "due, ") + dayShort(d.dayOfWeek.value - 1)
+        t.day == 0L && t.shelf > 0 -> tr("отложено", "put off")
+        t.trip && t.until > t.day -> "${d.dayOfMonth}–${fmtDayShort(t.until)}"
+        else -> (if (t.day - b.today in 0..1) dayTitle(b, t.day).lowercase() else dayShort(d.dayOfWeek.value - 1)) + if (t.time >= 0) ", " + hm(t.time) else ""
+    }, style = T.smallB, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
 }
 
 /** One line of the form: a pixel icon, the label, the value, a chevron. */
