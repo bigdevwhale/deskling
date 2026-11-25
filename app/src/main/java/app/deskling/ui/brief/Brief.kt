@@ -179,7 +179,7 @@ private fun Inbox(b: Book, onEnd: () -> Unit) {
     }
     Text(tr("ИЛИ", "OR"), style = T.sec, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Pill(tr("под сукно…", "shelve…"), false) { pick = "shelf" }
+        Pill(tr("отложить до…", "put off till…"), false) { pick = "shelf" }
         Pill(tr("когда-нибудь", "someday"), false) { done { someday(cur) } }
         Pill(tr("поручить…", "hand off…"), false) { pick = "wait" }
         Pill(tr("в корзину", "drop"), false, C.bad) { done { drop(cur) } }
@@ -291,7 +291,7 @@ fun ReviewPage(b: Book, nav: Nav) {
                         }
                     }
                 }
-                if (b.shelf.isNotEmpty()) Text(tr("Под сукном ещё ${b.shelf.size} – Архивариус принесёт их сам.", "${b.shelf.size} more are shelved – the Archivist will bring them back himself."), style = T.small, modifier = Modifier.padding(bottom = 8.dp))
+                if (b.shelf.isNotEmpty()) Text(tr("Отложено ещё ${b.shelf.size} – Архивариус вернёт их сам, когда придёт месяц.", "${b.shelf.size} more are shelved – the Archivist will bring them back himself."), style = T.small, modifier = Modifier.padding(bottom = 8.dp))
                 Btn(tr("Дальше: главное", "Next: what matters"), Modifier.fillMaxWidth().padding(top = 6.dp)) { step = 4 }
             }
             else -> {

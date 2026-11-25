@@ -381,10 +381,10 @@ private fun Task(title: String, created: Long, folderId: Long, day: Long, time: 
     app.deskling.data.Task(title = title, created = created, folderId = if (folderId > 0) folderId else tagged, day = day, time = time, deadline = deadline, shelf = shelf,
         someday = someday, urgent = urgent, important = important, context = context, estimate = estimate, waitFor = waitFor, kind = kind, until = until, repeat = repeat, inbox = inbox)
 
-/** «пт 27 ноября, 15:00», «до 15 декабря», «под сукном до марта», «когда-нибудь», «без даты». */
+/** «пт 27 ноября, 15:00», «до 15 декабря», «отложено до марта», «когда-нибудь», «без даты». */
 private fun whenText(b: Book, t: Task): String = when {
     t.someday -> tr("когда-нибудь", "someday")
-    t.shelf > 0 -> tr("под сукном до ", "shelved till ") + monthName(LocalDate.ofEpochDay(t.shelf).monthValue, false)
+    t.shelf > 0 -> tr("отложено до ", "put off till ") + monthName(LocalDate.ofEpochDay(t.shelf).monthValue, false)
     t.trip && t.day > 0 -> "✈ ${fmtDayShort(t.day)}–${fmtDayShort(maxOf(t.until, t.day))}"
     t.day > 0 -> dayTitle(b, t.day).let { if (t.day - b.today in 0..1) it else it.substringBefore(',') } + (if (t.time >= 0) ", " + hm(t.time) else "") +
         (if (t.deadline > 0) tr(" · срок ", " · due ") + fmtDayShort(t.deadline) else "")
@@ -427,7 +427,7 @@ private fun WhenSheet(b: Book, t: Task, mode: When, onChange: (Task) -> Unit, on
     Text(tr("Когда", "When"), style = T.title)
     FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf(When.DAY to tr("в день", "on a day"), When.DEADLINE to tr("к сроку", "by a date"), When.NONE to tr("без даты", "no date"),
-            When.SHELF to tr("под сукно", "shelve"), When.SOMEDAY to tr("когда-нибудь", "someday")).forEach { (k, s) ->
+            When.SHELF to tr("отложить до месяца", "put off till a month"), When.SOMEDAY to tr("когда-нибудь", "someday")).forEach { (k, s) ->
             Pill(s, m == k) {
                 m = k
                 when (k) {

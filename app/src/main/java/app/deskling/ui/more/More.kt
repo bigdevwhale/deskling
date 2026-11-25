@@ -132,7 +132,7 @@ fun SettingsPage(b: Book, nav: Nav) {
             Text("+ " + tr("свой", "own"), style = T.smallB.copy(color = C.acc), modifier = Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, C.acc, RoundedCornerShape(8.dp)).tap { ctxAdd = true }.padding(horizontal = 10.dp, vertical = 6.dp))
         }
         Section(tr("Уведомления", "Notifications"))
-        Toggle(tr("Утренний список", "The morning list"), tr("в начале рабочего дня: что сегодня, лягушка, что вернулось из-под сукна", "at opening: what's today, the frog, what came back from the shelf"), b.s.digest) { v -> c.write { settings.update { it.copy(digest = v) } } }
+        Toggle(tr("Утренний список", "The morning list"), tr("в начале рабочего дня: что сегодня, лягушка, что вернулось из отложенного", "at opening: what's today, the frog, what came back from the shelf"), b.s.digest) { v -> c.write { settings.update { it.copy(digest = v) } } }
         Toggle(tr("Слово Сторожа", "The Watchman's word"), tr("в конце рабочего дня: контора закрывается", "at closing time: the office is closing"), b.s.closing) { v -> c.write { settings.update { it.copy(closing = v) } } }
         Text(tr("Напоминания о делах приходят в своё время – их настраивают в самом деле.", "Task reminders come on time – set them in the task itself."), style = T.tiny, modifier = Modifier.padding(top = 6.dp))
         Section(tr("Оформление", "Look"))

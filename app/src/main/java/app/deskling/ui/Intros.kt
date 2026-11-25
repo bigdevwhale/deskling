@@ -54,7 +54,7 @@ fun introFor(top: Screen?, tab: Int): Intro? = when (top) {
                 "Staff hatch when their kind of work first comes up and grow as things get done. Tap anyone to open their file."),
             tr("Скрепки за дела, летучки и честные дни тратятся в лавке на обстановку конторы.", "Paperclips from tasks, briefings and honest days buy furniture in the shop.")))
         1 -> Intro("i.tasks", "folder", tr("Дела", "Tasks"), listOf(
-            tr("Ящички сверху – списки: сегодня, входящие, скоро, без даты, жду ответа, под сукном, когда-нибудь.", "The drawers on top are the lists: today, inbox, upcoming, anytime, waiting, shelved, someday."),
+            tr("Ящички сверху – списки: сегодня, входящие, скоро, без даты, жду ответа, отложено, когда-нибудь.", "The drawers on top are the lists: today, inbox, upcoming, anytime, waiting, shelved, someday."),
             tr("Цветные закладки – папки-проекты. У каждой свой делопроизводитель, он растёт с делами папки.", "The coloured tabs are project folders. Each has its own clerk, who grows with the folder's tasks."),
             tr("Квадратик слева – поставить печать «Исполнено».", "The little box on the left stamps it «Done».")))
         2 -> Intro("i.desk", "clockmaker", tr("Стол", "The desk"), listOf(
@@ -68,7 +68,7 @@ fun introFor(top: Screen?, tab: Int): Intro? = when (top) {
             tr("Отчёт – неделя против прошлой, двенадцать недель и открытка, чтобы поделиться.", "The report – this week against the last, twelve weeks, and a card to share.")))
     }
     is Screen.TaskEdit -> Intro("i.task", "secretary", tr("Карточка дела", "A task's card"), listOf(
-        tr("«Срок» – сделать до дня, «Сукно» – убрать до месяца: Архивариус сам вернёт дело на стол.", "«Due» – done by a day; «Shelf» – put away till a month: the Archivist brings it back himself."),
+        tr("«К сроку» – сделать до дня, «Отложить» – убрать до нужного месяца: Архивариус сам вернёт дело на стол.", "«Due» – done by a day; «Shelf» – put away till a month: the Archivist brings it back himself."),
         tr("Оценка времени нужна Табелю: так видно, влезает ли день.", "The time estimate feeds the timesheet: that's how you see whether the day fits."),
         tr("«Жду» – для поручений: Курьер напомнит о них на пятничной планёрке.", "«Waiting» is for errands: the Courier brings them up at the Friday review.")))
     Screen.Briefing -> Intro("i.brief", "secretary", tr("Утренняя летучка", "The morning briefing"), listOf(

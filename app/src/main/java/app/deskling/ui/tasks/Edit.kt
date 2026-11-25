@@ -96,7 +96,7 @@ fun Understood(b: Book, d: Draft) {
         if (d.day > 0 && !(d.trip && d.until > d.day)) add(dayTitle(b, d.day).lowercase())
         if (d.time >= 0) add(hm(d.time))
         if (d.deadline > 0) add(tr("срок ", "due ") + fmtDayShort(d.deadline))
-        if (d.shelf > 0) add(tr("под сукно до ", "shelved till ") + monthName(LocalDate.ofEpochDay(d.shelf).monthValue, false))
+        if (d.shelf > 0) add(tr("отложить до ", "put off till ") + monthName(LocalDate.ofEpochDay(d.shelf).monthValue, false))
         if (d.someday) add(tr("когда-нибудь", "someday"))
         if (d.repeat.isNotEmpty()) add("↻ " + repeatName(d.repeat))
         if (d.urgent) add(tr("срочно", "urgent")); if (d.important) add(tr("важно", "important"))
@@ -107,7 +107,7 @@ fun Understood(b: Book, d: Draft) {
     }
     val where = when {
         d.trip -> tr("в командировки", "to the trips")
-        d.shelf > 0 -> tr("Архивариусу под сукно", "to the Archivist's shelf")
+        d.shelf > 0 -> tr("в отложенное – Архивариус вернёт в нужный месяц", "put off – the Archivist brings it back that month")
         d.someday -> tr("в «когда-нибудь»", "to «someday»")
         d.waitFor.isNotBlank() -> tr("Курьеру", "to the Courier")
         d.day > 0 || d.deadline > 0 -> tr("в план", "into the plan")

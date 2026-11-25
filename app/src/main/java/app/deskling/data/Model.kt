@@ -34,7 +34,7 @@ data class Folder(
  * One piece of work. All the GTD lists, the trays and the board are views of these fields:
  *  - [inbox]: written down, not sorted at a briefing yet;
  *  - [day] (+ [time]): planned for that day; [deadline]: must be done by that day;
- *  - [shelf]: put aside «под сукно» until that day (the Archivist brings it back); [someday]: maybe one day;
+ *  - [shelf]: put off («отложено») until that day (the Archivist brings it back); [someday]: maybe one day;
  *  - [waitFor]: handed to someone or waiting for their answer (the Courier's);
  *  - [urgent]/[important]: the Eisenhower trays; [stage]: the board column (0 waiting, 1 in work);
  *  - [kind] 1 is a business trip from [day] to [until]; [checks] its packing list (or any task's checklist):

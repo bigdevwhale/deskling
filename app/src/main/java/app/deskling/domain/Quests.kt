@@ -87,7 +87,7 @@ object Stamps {
         Ladder("ontime", 8, "Домой вовремя", "Home on time", listOf(1, 5, 20, 50, 100), Triple("вечер", "вечера", "вечеров"), "evening" to "evenings") { it.onTime.size },
         Ladder("folders", 9, "Проект сдан", "Project delivered", listOf(1, 3, 10, 25), Triple("проект", "проекта", "проектов"), "project" to "projects") { it.foldersClosed },
         Ladder("briefs", 10, "Летучки", "Briefings", listOf(1, 10, 30, 100, 250), Triple("летучка", "летучки", "летучек"), "briefing" to "briefings") { it.s.briefs.size },
-        Ladder("archive", 11, "Из-под сукна", "Off the shelf", listOf(1, 5, 15, 40), TASKS.first, TASKS.second) { it.archiveDone },
+        Ladder("archive", 11, "Не забыто", "Not forgotten", listOf(1, 5, 15, 40), TASKS.first, TASKS.second) { it.archiveDone },
         Ladder("streak", 12, "Без простоев", "No downtime", listOf(3, 5, 10, 20, 40, 60), Triple("рабочий день подряд", "рабочих дня подряд", "рабочих дней подряд"), "workday in a row" to "workdays in a row") { it.streak },
         Ladder("big", 13, "Большие дела", "Big jobs", listOf(1, 5, 20, 50), Triple("дело от двух часов", "дела от двух часов", "дел от двух часов"), "2-hour job" to "2-hour jobs") { it.big },
         Ladder("reviews", 14, "Планёрки", "Reviews", listOf(1, 4, 12, 26, 52), Triple("планёрка", "планёрки", "планёрок"), "review" to "reviews") { it.s.reviews.size },

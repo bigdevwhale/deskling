@@ -141,7 +141,7 @@ class Daily(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
                     add(tr("Сегодня ${count(list.size, "дело", "дела", "дел", "task", "tasks")}", "Today: ${count(list.size, "дело", "дела", "дел", "task", "tasks")}") +
                         if (!sh.fits) tr(" – не влезает, разгрузи табель", " – it doesn't fit, unload the timesheet") else "")
                     b.frog?.takeIf { it.open }?.let { add(tr("Лягушка: ${it.title}", "Frog: ${it.title}")) }
-                    if (back.isNotEmpty()) add(tr("Архивариус принёс из-под сукна: ", "The Archivist brought back: ") + back.joinToString(", ") { it.title })
+                    if (back.isNotEmpty()) add(tr("Архивариус вернул отложенное: ", "The Archivist brought back: ") + back.joinToString(", ") { it.title })
                     if (b.inbox.isNotEmpty()) add(tr("Во входящих: ${b.inbox.size}", "In the inbox: ${b.inbox.size}"))
                 }
                 note(applicationContext, 1, "morning", tr("Утренняя летучка", "Morning briefing"), tr("Летучка", "Briefing"),

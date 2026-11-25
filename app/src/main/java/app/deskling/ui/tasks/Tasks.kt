@@ -91,7 +91,7 @@ private fun shelves(b: Book) = listOf(
     Shelf("soon", tr("Скоро", "Upcoming"), "clockmaker", b.soon),
     Shelf("any", tr("Без даты", "Anytime"), "secretary", b.anytime),
     Shelf("wait", tr("Жду", "Waiting"), "courier", b.waiting),
-    Shelf("shelf", tr("Сукно", "Shelved"), "archivist", b.shelf),
+    Shelf("shelf", tr("Отложено", "Put off"), "archivist", b.shelf),
     Shelf("someday", tr("Когда-нибудь", "Someday"), "archivist", b.someday),
     Shelf("done", tr("Готово", "Done"), "accountant", b.done.sortedByDescending { it.done }.take(200)),
 )
@@ -219,7 +219,7 @@ private fun Keeper(b: Book, s: Shelf) {
         "soon" -> tr("Что впереди, по дням. Смахни влево – на день позже.", "What is ahead, day by day. Swipe left – a day later.")
         "any" -> tr("Без даты, на любой свободный час. Смахни влево – на сегодня.", "No date, any free hour. Swipe left – today.")
         "wait" -> if (n == 0) tr("Никого не жду.", "Not waiting on anyone.") else tr("Жду ответов: $n. Напомню в пятницу.", "Waiting on $n. I will bring it up on Friday.")
-        "shelf" -> tr("Лежит под сукном. Принесу, когда придёт месяц.", "Shelved. I will bring it back when the month comes.")
+        "shelf" -> tr("Отложенные дела. Верну каждое, когда придёт его месяц.", "Put-off tasks. I will bring each back when its month comes.")
         "someday" -> tr("Идеи без срока. Загляну сюда на планёрке.", "Ideas with no date. I will look in at the review.")
         else -> tr("Всего сделано: ${b.done.size}. Так держать!", "Done in all: ${b.done.size}. Keep it up!")
     }
@@ -275,7 +275,7 @@ private fun Hint(b: Book, id: String, empty: Boolean) {
         "soon" -> "clockmaker" to tr("Здесь будут дела с датой и сроком – по дням.", "Dated tasks and deadlines will be here, day by day.")
         "any" -> "secretary" to tr("Дела без даты, которые можно сделать в любой день.", "Tasks without a date, to do any day.")
         "wait" -> "courier" to tr("Пусто. Когда отдашь дело кому-то или будешь ждать ответа – напиши «жду ответа от Ивана», и я прослежу.", "Nothing here. When you hand something off or wait for an answer, write «waiting for Ivan» and I'll keep an eye on it.")
-        "shelf" -> "archivist" to tr("Ничего не отложено. Напиши «напомнить в марте» – уберу под сукно и принесу в нужный месяц.", "Nothing shelved. Write «in March» and I'll put it away and bring it back that month.")
+        "shelf" -> "archivist" to tr("Ничего не отложено. Напиши «напомнить в марте» – отложу и верну в нужный месяц.", "Nothing shelved. Write «in March» and I'll put it away and bring it back that month.")
         "someday" -> "archivist" to tr("«Когда-нибудь» – для идей без срока. Загляну сюда на пятничной планёрке.", "«Someday» is for ideas with no date. I'll look in here at the Friday review.")
         else -> "accountant" to tr("Сделанное будет копиться здесь.", "What's done piles up here.")
     }

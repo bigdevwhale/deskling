@@ -24,7 +24,7 @@ object Staff {
             "Вылупляется, когда ты впервые отдашь дело кому-то или будешь ждать ответа. Растёт, когда такие дела закрываются.",
             "Hatches the first time you hand something off or wait for an answer. Grows as those get closed.", true),
         Kind("archivist", "Архивариус", "Archivist", 0x8A8F9C, "Фолиант", "Folio",
-            "Хранит отложенное «под сукно» и «когда-нибудь». В нужный месяц сам приносит папку обратно на стол.",
+            "Хранит отложенные дела и «когда-нибудь». В нужный месяц сам приносит папку обратно на стол.",
             "Keeps what's shelved and the someday list. When the month comes, brings the folder back to the desk himself.",
             "Вылупляется на первом отложенном деле. Растёт, когда отложенное всё-таки сделано.",
             "Hatches with the first shelved task. Grows when shelved things finally get done.", true),
