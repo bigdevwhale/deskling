@@ -32,6 +32,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.geometry.Offset
+import app.deskling.container
 import app.deskling.domain.Book
 import app.deskling.domain.Level
 import app.deskling.domain.Member
@@ -55,56 +62,44 @@ import app.deskling.ui.tasks.Slip
 import app.deskling.ui.theme.C
 import app.deskling.ui.theme.T
 
-/** One screen: the office with its staff, someone's word, today's top slips, three doors. */
+/** One screen: the brass plate on the door, the office with its staff and someone's word, today's memo pad with three stamps. */
 @Composable
 fun HomeScreen(b: Book, nav: Nav) {
     var sheet by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize()) {
-        Hud(b, nav)
+        Plate(b, nav)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Office(b, Modifier.fillMaxSize(), onMember = { nav.push(Screen.MemberPage(it.key)) }, onEgg = { nav.push(Screen.MemberPage(it.key)) },
                 onPile = { nav.tab = 1; nav.list = "today" })
             Bubble(b, nav, Modifier.align(Alignment.TopCenter).padding(top = 6.dp, start = 26.dp, end = 26.dp))
         }
-        Today(b, nav)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Door("bell", tr("Летучка", "Briefing"), Modifier.weight(1f), dot = if (b.briefDue || b.inbox.isNotEmpty()) maxOf(1, b.inbox.size) else 0) { nav.push(Screen.Briefing) }
-            Door("scroll", tr("Задания", "Tasks"), Modifier.weight(1f), dot = Quests.waiting(b)) { sheet = "quests" }
-            Door("chest", tr("Лавка", "Shop"), Modifier.weight(1f)) { nav.push(Screen.Shop) }
-        }
+        Pad(b, nav) { sheet = "quests" }
     }
     if (sheet == "quests") QuestsSheet(b) { sheet = null }
 }
 
-/** The top line: the office's level ring and name, paperclips, the workday streak, the settings. */
+/** The brass plate on the office door: its rank, the staff; paperclips and the workday streak typed beside it. */
 @Composable
-private fun Hud(b: Book, nav: Nav) {
-    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
-            val p = Level.progress(b.totalXp); val acc = C.acc; val track = C.track
-            Canvas(Modifier.fillMaxSize()) {
-                drawArc(track, -90f, 360f, false, style = Stroke(4.dp.toPx()))
-                drawArc(acc, -90f, 360f * p, false, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
+private fun Plate(b: Book, nav: Nav) {
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).clip(RoundedCornerShape(4.dp)).background(Brush.verticalGradient(listOf(Color(0xFFE9CF8E), Color(0xFFC79E4E))))
+            .border(1.5.dp, Color(0xFF8A6A2A), RoundedCornerShape(4.dp)).tap { nav.tab = 3 }.padding(horizontal = 10.dp, vertical = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // two screws
+                Box(Modifier.size(5.dp).clip(CircleShape).background(Color(0xFF8A6A2A)))
+                Text(Level.title(b.level).uppercase(), style = T.mono.copy(color = Color(0xFF3A2A10), fontSize = 14.sp, letterSpacing = 2.sp), modifier = Modifier.weight(1f).padding(horizontal = 6.dp), maxLines = 1)
+                Box(Modifier.size(5.dp).clip(CircleShape).background(Color(0xFF8A6A2A)))
             }
-            Text("${b.level}", style = T.numS)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                Text(tr("разряд ${b.level} · штат ${b.staff.count { it.hatched }}", "grade ${b.level} · staff ${b.staff.count { it.hatched }}"), style = T.tiny.copy(color = Color(0xFF5A4318)))
+                Strip(Level.progress(b.totalXp), Color(0xFF5A4318), Modifier.padding(start = 8.dp).weight(1f))
+            }
         }
-        Column(Modifier.weight(1f).padding(start = 8.dp)) {
-            Text(Level.title(b.level), style = T.h3.copy(fontFamily = app.deskling.ui.theme.Serif), maxLines = 1)
-            Text(tr("уровень ${b.level} · штат ${b.staff.count { it.hatched }}", "level ${b.level} · staff ${b.staff.count { it.hatched }}"), style = T.tiny)
+        Column(Modifier.padding(start = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) { Pic("ic_clip", 18.dp); Text(fmt(b.clips), style = T.mono.copy(color = C.ink, fontSize = 13.sp)) }
+            Row(verticalAlignment = Alignment.CenterVertically) { Pic("stamp_12", 18.dp, grey = b.streak == 0); Text(" ${b.streak}", style = T.mono.copy(color = C.ink, fontSize = 13.sp)) }
         }
-        Chip2("ic_clip", fmt(b.clips))
-        Spacer(Modifier.width(6.dp))
-        Chip2("stamp_12", "${b.streak}", dim = b.streak == 0)
-        Box(Modifier.size(42.dp).clip(CircleShape).tap { nav.push(Screen.Settings) }, contentAlignment = Alignment.Center) { Icon(Icons.GEAR, C.mute, 22.dp) }
-    }
-}
-
-@Composable
-private fun Chip2(icon: String, text: String, dim: Boolean = false) {
-    Row(Modifier.clip(RoundedCornerShape(50)).background(C.card).border(1.dp, C.line, RoundedCornerShape(50)).padding(start = 4.dp, end = 10.dp, top = 2.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Pic(icon, 24.dp, grey = dim)
-        Text(text, style = T.smallB, modifier = Modifier.padding(start = 2.dp))
+        Box(Modifier.size(40.dp).clip(CircleShape).tap { nav.push(Screen.Settings) }, contentAlignment = Alignment.Center) { Icon(Icons.GEAR, C.mute, 22.dp) }
     }
 }
 
@@ -145,42 +140,58 @@ private fun word(b: Book, nav: Nav): Word? {
 }
 
 /**
- * Today on a strip of cork: how many tasks and whether they fit, and the first two slips.
- * The rest lives in «Дела».
+ * Today as a memo pad on the desk: a spiral binding, ruled lines, the first three tasks written in, a box to tick each;
+ * along the bottom three rubber stamps – the briefing, the tasks of the day, the shop.
  */
 @Composable
-private fun Today(b: Book, nav: Nav) {
+private fun Pad(b: Book, nav: Nav, onQuests: () -> Unit) {
+    val c = androidx.compose.ui.platform.LocalContext.current.container
     val sh = b.sheet(b.today)
     val list = b.todayList
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
-        Row(Modifier.fillMaxWidth().tap { nav.tab = 1; nav.list = "today" }.padding(top = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("Сегодня", "Today"), style = T.h3.copy(fontFamily = app.deskling.ui.theme.Serif))
-            Text("  " + if (list.isEmpty() && b.doneToday.isEmpty()) tr("пусто", "empty") else count(list.size, "дело", "дела", "дел", "task", "tasks") +
-                tr(" · сделано ${b.doneToday.size}", " · ${b.doneToday.size} done"), style = T.small, modifier = Modifier.weight(1f), maxLines = 1)
-            // the Clockmaker's verdict as a small candle: lit = fits, red = doesn't
-            Pic("prop_candle", 20.dp, grey = sh.planned == 0)
+    val rule = C.blue.copy(alpha = .18f); val margin = C.stamp.copy(alpha = .35f); val ring = C.mute
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).shadow(3.dp).background(C.card).drawBehind {
+        // the spiral binding along the top and the red margin
+        var x = 14.dp.toPx(); while (x < size.width - 8.dp.toPx()) { drawCircle(ring, 3.dp.toPx(), Offset(x, 0f), style = Stroke(1.5.dp.toPx())); x += 18.dp.toPx() }
+        drawLine(margin, Offset(34.dp.toPx(), 0f), Offset(34.dp.toPx(), size.height), 1.dp.toPx())
+        var y = 34.dp.toPx(); while (y < size.height - 40.dp.toPx()) { drawLine(rule, Offset(0f, y), Offset(size.width, y), 1f); y += 28.dp.toPx() }
+    }.padding(top = 8.dp, bottom = 8.dp)) {
+        Row(Modifier.fillMaxWidth().tap { nav.tab = 1; nav.list = "today" }.padding(start = 40.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("На сегодня", "For today"), style = T.hand)
+            Text("  " + if (list.isEmpty()) "" else count(list.size, "дело", "дела", "дел", "task", "tasks"), style = T.handS.copy(color = C.mute), modifier = Modifier.weight(1f))
+            Pic("prop_candle", 18.dp, grey = sh.planned == 0)
             Text(if (sh.planned == 0) "–" else "${minsShort(sh.planned)}/${minsShort(maxOf(0, sh.left))}", style = T.mono.copy(color = if (sh.fits) C.ok else C.bad))
         }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (list.isEmpty()) Row(Modifier.fillMaxWidth().height(46.dp).card().tap { nav.capture = "" }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.PLUS, C.mute, 18.dp)
-                Text(tr("Записать дело – Тесёмка всё поймёт", "Jot down a task – Tassel will understand"), style = T.small, modifier = Modifier.padding(start = 8.dp))
+        if (list.isEmpty()) Text(tr("пусто – запиши, что сделать", "empty – jot down what to do"), style = T.handS.copy(color = C.mute), modifier = Modifier.height(28.dp).padding(start = 40.dp).tap { nav.capture = "" })
+        list.take(3).forEach { t ->
+            Row(Modifier.fillMaxWidth().height(28.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(34.dp, 28.dp).tap { c.write { complete(t); say(tr("Исполнено: ", "Done: ") + t.title) } }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(15.dp).border(1.5.dp, C.ink.copy(alpha = .6f), RoundedCornerShape(2.dp)))
+                }
+                Text((if (t.frog == b.today) "🐸 " else "") + t.title, style = T.handS.copy(color = if (b.overdue(t)) C.bad else C.ink), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(start = 6.dp).tap { nav.push(Screen.TaskEdit(t.id)) })
+                if (t.time >= 0) Text(app.deskling.domain.hm(t.time), style = T.mono, modifier = Modifier.padding(end = 10.dp))
             }
-            list.take(2).forEach { t -> Slip(b, t, compact = true) { nav.push(Screen.TaskEdit(t.id)) } }
+        }
+        if (list.size > 3) Text(tr("и ещё ${list.size - 3}…", "and ${list.size - 3} more…"), style = T.handS.copy(color = C.mute), modifier = Modifier.padding(start = 40.dp).tap { nav.tab = 1; nav.list = "today" })
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            StampBtn("bell", tr("Летучка", "Briefing"), C.acc, Modifier.weight(1f), if (b.briefDue || b.inbox.isNotEmpty()) maxOf(1, b.inbox.size) else 0) { nav.push(Screen.Briefing) }
+            StampBtn("scroll", tr("Задания", "Tasks"), C.stamp, Modifier.weight(1f), Quests.waiting(b), onQuests)
+            StampBtn("chest", tr("Лавка", "Shop"), C.blue, Modifier.weight(1f)) { nav.push(Screen.Shop) }
         }
     }
 }
 
-/** A door at the bottom: a pixel thing and a word, a red dot when something waits. */
+/** A rubber-stamp impression: a double ink frame, a pixel thing and a word; a red dot when something waits. */
 @Composable
-private fun Door(icon: String, label: String, modifier: Modifier, dot: Int = 0, onClick: () -> Unit) {
+private fun StampBtn(icon: String, label: String, ink: Color, modifier: Modifier, dot: Int = 0, onClick: () -> Unit) {
     Box(modifier) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 3.dp).card().tap(onClick).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            Ico(icon, 28.dp)
-            Text(label, style = T.smallB, modifier = Modifier.padding(start = 4.dp), maxLines = 1)
+        Row(Modifier.fillMaxWidth().rotate(-1.5f).border(1.5.dp, ink.copy(alpha = .8f), RoundedCornerShape(3.dp)).padding(2.dp).border(.8.dp, ink.copy(alpha = .5f), RoundedCornerShape(2.dp))
+            .tap(onClick).padding(horizontal = 6.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            Ico(icon, 24.dp)
+            Text(label.uppercase(), style = T.mono.copy(color = ink, fontSize = 11.sp, letterSpacing = 1.sp), modifier = Modifier.padding(start = 4.dp), maxLines = 1)
         }
-        if (dot > 0) Box(Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 4.dp).size(18.dp).clip(CircleShape).background(C.stamp), contentAlignment = Alignment.Center) {
-            Text("${minOf(dot, 9)}", style = T.tiny.copy(color = Color.White))
+        if (dot > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-6).dp).size(17.dp).clip(CircleShape).background(C.stamp), contentAlignment = Alignment.Center) {
+            Text("${minOf(dot, 9)}", style = T.tiny.copy(color = Color.White, fontSize = 9.sp))
         }
     }
 }

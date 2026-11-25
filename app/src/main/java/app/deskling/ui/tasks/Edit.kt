@@ -149,7 +149,7 @@ fun remindBefore(old: Task?, r: Task): Long {
 @Composable
 fun Pill(text: String, on: Boolean, color: Color = C.acc, onClick: () -> Unit) {
     Text(text, style = T.smallB.copy(color = if (on) Color.White else C.ink), maxLines = 1,
-        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (on) color else C.card).border(1.dp, if (on) color else C.line, RoundedCornerShape(8.dp)).tap(onClick)
+        modifier = Modifier.clip(RoundedCornerShape(2.dp)).background(if (on) color else C.card).border(1.dp, if (on) color else C.frame, RoundedCornerShape(2.dp)).tap(onClick)
             .padding(horizontal = 11.dp, vertical = 6.dp))
 }
 
