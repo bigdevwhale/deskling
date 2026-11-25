@@ -70,7 +70,7 @@ fun introFor(top: Screen?, tab: Int): Intro? = when (top) {
     is Screen.TaskEdit -> Intro("i.task", "secretary", tr("Карточка дела", "A task's card"), listOf(
         tr("«К сроку» – сделать до дня, «Отложить» – убрать до нужного месяца: Архивариус сам вернёт дело на стол.", "«Due» – done by a day; «Shelf» – put away till a month: the Archivist brings it back himself."),
         tr("Оценка времени нужна Табелю: так видно, влезает ли день.", "The time estimate feeds the timesheet: that's how you see whether the day fits."),
-        tr("«Жду» – для поручений: Курьер напомнит о них на пятничной планёрке.", "«Waiting» is for errands: the Courier brings them up at the Friday review.")))
+        tr("«Жду ответа» – дела, которые ты кому-то поручил{|а}: напомню о них на пятничной планёрке.", "«Waiting» is for errands: the Courier brings them up at the Friday review.")))
     Screen.Briefing -> Intro("i.brief", "secretary", tr("Утренняя летучка", "The morning briefing"), listOf(
         tr("Сначала входящие – по одному: день, лоток, папка или в корзину.", "First the inbox, one at a time: a day, a tray, a folder, or the basket."),
         tr("Потом – влезает ли сегодняшний план в свободные часы.", "Then – does today's plan fit the free hours."),

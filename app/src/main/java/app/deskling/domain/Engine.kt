@@ -66,7 +66,7 @@ enum class Tray { HOT, MAIN, PASS, BIN;
     val hint get() = when (this) {
         HOT -> tr("срочно и важно – сделать сейчас", "urgent and important – do it now")
         MAIN -> tr("важно, не срочно – назначить день", "important, not urgent – give it a day")
-        PASS -> tr("срочно, не важно – отдать Курьеру", "urgent, not important – give it to the Courier")
+        PASS -> tr("срочно, не важно – поручить кому-то", "urgent, not important – hand it to someone")
         BIN -> tr("не срочно и не важно – когда будет время, или выбросить", "neither – when there's time, or drop it")
     }
     val prop get() = when (this) { HOT -> "prop_tray_hot"; MAIN -> "prop_tray_main"; PASS -> "prop_tray_pass"; BIN -> "prop_basket" }

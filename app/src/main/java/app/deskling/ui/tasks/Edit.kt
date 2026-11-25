@@ -109,7 +109,7 @@ fun Understood(b: Book, d: Draft) {
         d.trip -> tr("в командировки", "to the trips")
         d.shelf > 0 -> tr("в отложенное – Архивариус вернёт в нужный месяц", "put off – the Archivist brings it back that month")
         d.someday -> tr("в «когда-нибудь»", "to «someday»")
-        d.waitFor.isNotBlank() -> tr("Курьеру", "to the Courier")
+        d.waitFor.isNotBlank() -> tr("в «Жду ответа»", "to «Waiting for»")
         d.day > 0 || d.deadline > 0 -> tr("в план", "into the plan")
         else -> tr("во входящие – разберём на летучке", "to the inbox – we'll sort it at the briefing")
     }

@@ -216,7 +216,7 @@ private fun Inbox(b: Book, onEnd: () -> Unit) {
             Text(tr("Кому поручить или от кого ждём?", "Who gets it, or who are we waiting for?"), style = T.h2)
             Field(wait, { wait = it }, tr("Петров, бухгалтерия…", "Peters, accounts…"), Modifier.fillMaxWidth().padding(top = 10.dp), autoFocus = true)
             Spacer(Modifier.height(12.dp))
-            Btn(tr("Курьеру", "To the Courier"), Modifier.fillMaxWidth(), enabled = wait.isNotBlank()) { val w = wait.trim(); pick = null; wait = ""; done { saveTask(cur.copy(waitFor = w, inbox = false)) } }
+            Btn(tr("Поручить", "Hand off"), Modifier.fillMaxWidth(), enabled = wait.isNotBlank()) { val w = wait.trim(); pick = null; wait = ""; done { saveTask(cur.copy(waitFor = w, inbox = false)) } }
         }
     }
 }

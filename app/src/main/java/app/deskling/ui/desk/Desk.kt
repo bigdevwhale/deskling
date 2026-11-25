@@ -237,7 +237,7 @@ private fun TraySheet(b: Book, tray: Tray, nav: Nav, onClose: () -> Unit) {
                     when (tray) {
                         Tray.HOT -> if (t.day != b.today) Pill(tr("на сегодня", "today"), false, C.acc) { c.write { moveTo(t, b.today) } }
                         Tray.MAIN -> Pill(tr("назначить день…", "give it a day…"), false) { onClose(); nav.push(Screen.TaskEdit(t.id)) }
-                        Tray.PASS -> Pill(tr("отдать Курьеру…", "to the Courier…"), false) { onClose(); nav.push(Screen.TaskEdit(t.id)) }
+                        Tray.PASS -> Pill(tr("поручить кому-то…", "hand it to someone…"), false) { onClose(); nav.push(Screen.TaskEdit(t.id)) }
                         Tray.BIN -> { Pill(tr("когда-нибудь", "someday"), false) { c.write { someday(t) } }; Pill(tr("выбросить", "drop it"), false, C.bad) { c.write { drop(t) } } }
                     }
                 }

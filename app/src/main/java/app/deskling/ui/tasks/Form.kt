@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -119,40 +120,56 @@ fun CaptureSheet(start: String, b: Book, nav: Nav, onClose: () -> Unit) {
         if (!more) onClose()
     }
     Sheet(onClose) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Creature("secretary", 3, 64.dp)
-            Text(tr("Что записать?", "What shall I write down?"), style = T.h2, modifier = Modifier.padding(start = 6.dp, bottom = 10.dp))
-        }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Field(text, { text = it }, tr("Позвонить заказчику в пятницу в 15:00", "Call the client on Friday at 3pm"), Modifier.weight(1f), single = false, autoFocus = start.isEmpty())
-            Box(Modifier.padding(start = 8.dp).size(46.dp).clip(CircleShape).background(C.accSoft).tap {
+            Mini("secretary", 34.dp)
+            Text(tr("Что записать?", "What shall I write down?"), style = T.h2, modifier = Modifier.padding(start = 8.dp))
+        }
+        // the sheet of paper to write on, the microphone in its corner
+        Box(Modifier.fillMaxWidth().padding(top = 12.dp).card()) {
+            Field(text, { text = it }, tr("Позвонить заказчику в пятницу в 15:00", "Call the client on Friday at 3pm"), Modifier.fillMaxWidth().padding(end = 48.dp),
+                style = T.body.copy(fontSize = androidx.compose.ui.unit.TextUnit(18f, androidx.compose.ui.unit.TextUnitType.Sp)), single = false, autoFocus = start.isEmpty())
+            Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(40.dp).clip(CircleShape).background(C.accSoft).tap {
                 runCatching { voice.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (Lang.ru) "ru-RU" else "en-US").putExtra(RecognizerIntent.EXTRA_PROMPT, tr("Говори – я записываю", "Speak – I'm writing"))) }
                     .onFailure { c.say(tr("На телефоне нет распознавания речи", "No speech recognition on this phone")) }
             }, contentAlignment = Alignment.Center) { Mic(C.acc) }
         }
-        // the quick buttons: tap instead of typing
-        FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Pill(tr("сегодня", "today"), d.day == b.today) { oDay = if (oDay == b.today) null else b.today }
-            Pill(tr("завтра", "tomorrow"), d.day == b.today + 1) { oDay = if (oDay == b.today + 1) null else b.today + 1 }
-            Pill(if (d.day > b.today + 1) "📅 " + fmtDayShort(d.day) else tr("📅 дата", "📅 date"), d.day > b.today + 1) { pick = "day" }
-            Pill(if (d.time >= 0) "⏰ " + hm(d.time) else tr("⏰ время", "⏰ time"), d.time >= 0) { pick = "time" }
-            Pill(oFolder?.let { b.folderById[it]?.title } ?: if (d.folder.isNotBlank()) "#" + d.folder else tr("📁 папка", "📁 folder"), oFolder != null && oFolder != 0L || d.folder.isNotBlank()) { pick = "folder" }
-            Pill(if (d.estimate > 0) "≈" + minsShort(d.estimate) else tr("≈ сколько", "≈ how long"), d.estimate > 0) { pick = "est" }
-            Pill(tr("важно", "important"), d.important, C.gold) { oImp = !oImp }
-            Pill(tr("срочно", "urgent"), d.urgent, C.bad) { oUrg = !oUrg }
+        // four quiet buttons instead of typing
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            val whenSet = d.day > 0 || d.time >= 0
+            QuickBtn("calendar", if (whenSet) listOfNotNull(if (d.day > 0) shortDay(b, d.day) else null, if (d.time >= 0) hm(d.time) else null).joinToString(", ") else tr("Когда", "When"), whenSet, Modifier) { pick = "when" }
+            val fTitle = oFolder?.let { b.folderById[it]?.title } ?: d.folder.takeIf { it.isNotBlank() }
+            QuickBtn("folder", fTitle ?: tr("Папка", "Folder"), fTitle != null, Modifier) { pick = "folder" }
+            QuickBtn("hourglass", if (d.estimate > 0) minsShort(d.estimate) else tr("Время", "Time"), d.estimate > 0, Modifier) { pick = "est" }
+            QuickBtn(null, "!", d.important, Modifier, C.gold) { oImp = !oImp }
         }
-        if (text.isNotBlank()) Understood(b, d)
+        // what was understood, said plainly
+        if (text.isNotBlank()) Plainly(b, d)
         else Examples { text = it }
-        Spacer(Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Btn(tr("Записать", "Write down"), Modifier.weight(1f), enabled = d.title.isNotBlank()) { save(false) }
-            Ghost(tr("Ещё одно", "Another"), Modifier.weight(.8f), small = true) { save(true) }
-        }
+        Spacer(Modifier.height(16.dp))
+        Btn(tr("Записать", "Write it down"), Modifier.fillMaxWidth(), enabled = d.title.isNotBlank()) { save(false) }
+        if (d.title.isNotBlank()) Text(tr("Записать и добавить ещё одно", "Write it and add another"), style = T.smallB.copy(color = C.acc), textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp).tap { save(true) })
     }
     when (pick) {
-        "day" -> DatePick(b, if (d.day > 0) d.day else b.today) { x -> pick = null; if (x != null) oDay = x }
-        "time" -> TimePick(if (d.time >= 0) d.time else 10 * 60) { x -> pick = null; if (x != null) oTime = x }
+        "when" -> Popup({ pick = null }) {
+            Text(tr("Когда", "When"), style = T.h2)
+            FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Pill(tr("сегодня", "today"), d.day == b.today) { oDay = b.today }
+                Pill(tr("завтра", "tomorrow"), d.day == b.today + 1) { oDay = b.today + 1 }
+                (2..6).forEach { i -> val x = b.today + i; Pill(dayShort(LocalDate.ofEpochDay(x).dayOfWeek.value - 1) + " " + LocalDate.ofEpochDay(x).dayOfMonth, d.day == x) { oDay = x } }
+                Pill(tr("другой день…", "another day…"), false) { pick = "day" }
+            }
+            Text(tr("ВРЕМЯ", "TIME"), style = T.sec, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Pill(tr("любое", "any"), d.time < 0) { oTime = null }
+                listOf(9, 10, 12, 14, 15, 17, 19).forEach { h -> Pill(hm(h * 60), d.time == h * 60) { oTime = h * 60 } }
+                Pill(tr("другое…", "other…"), false) { pick = "time" }
+            }
+            Btn(tr("Готово", "Done"), Modifier.fillMaxWidth().padding(top = 16.dp)) { pick = null }
+        }
+        "day" -> DatePick(b, if (d.day > 0) d.day else b.today) { x -> pick = "when"; if (x != null) oDay = x }
+        "time" -> TimePick(if (d.time >= 0) d.time else 10 * 60) { x -> pick = "when"; if (x != null) oTime = x }
         "est" -> Popup({ pick = null }) {
             Text(tr("Сколько займёт?", "How long will it take?"), style = T.h2)
             FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -164,6 +181,45 @@ fun CaptureSheet(start: String, b: Book, nav: Nav, onClose: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             FolderList(b, oFolder ?: 0L) { oFolder = it; pick = null }
         }
+    }
+}
+
+/** «пт 27», «сегодня», «завтра». */
+private fun shortDay(b: Book, d: Long) = when (d - b.today) { 0L -> tr("сегодня", "today"); 1L -> tr("завтра", "tomorrow")
+    else -> dayShort(LocalDate.ofEpochDay(d).dayOfWeek.value - 1) + " " + LocalDate.ofEpochDay(d).dayOfMonth }
+
+/** A quiet button under the field: a pixel icon and a word (or what is set), tinted when set. */
+@Composable
+private fun QuickBtn(icon: String?, label: String, on: Boolean, modifier: Modifier, tint: Color = C.acc, onClick: () -> Unit) {
+    Row(modifier.height(40.dp).clip(RoundedCornerShape(10.dp)).background(if (on) tint.copy(alpha = .14f) else C.card).tap(onClick).padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        if (icon != null) { Ico(icon, 18.dp); Spacer(Modifier.size(4.dp)) }
+        Text(label, style = (if (icon == null) T.h3 else T.smallB).copy(color = if (on) tint else C.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** What the Secretary understood, as one plain sentence and where the task will go. */
+@Composable
+private fun Plainly(b: Book, d: app.deskling.domain.Draft) {
+    val parts = buildList {
+        if (d.trip) add(tr("командировка", "business trip") + if (d.until > d.day && d.day > 0) " ${fmtDayShort(d.day)}–${fmtDayShort(d.until)}" else "")
+        if (d.day > 0 && !(d.trip && d.until > d.day)) add(dayTitle(b, d.day).lowercase() + if (d.time >= 0) ", " + hm(d.time) else "")
+        if (d.deadline > 0) add(tr("до ", "by ") + fmtDayShort(d.deadline))
+        if (d.shelf > 0) add(tr("отложить до ", "put off till ") + monthName(LocalDate.ofEpochDay(d.shelf).monthValue, false))
+        if (d.someday) add(tr("когда-нибудь", "someday"))
+        if (d.repeat.isNotEmpty()) add(repeatName(d.repeat))
+        if (d.waitFor.isNotBlank()) add(tr("жду ответа: ", "waiting for: ") + d.waitFor)
+        if (d.context.isNotEmpty()) add("@" + Contexts.title(d.context))
+    }
+    val where = when {
+        d.shelf > 0 || d.someday -> tr("в «Отложено»", "to «Put off»")
+        d.waitFor.isNotBlank() -> tr("в «Жду ответа»", "to «Waiting for»")
+        d.day > 0 || d.deadline > 0 -> tr("в план", "into the plan")
+        else -> tr("во «Входящие»", "to the inbox")
+    }
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp, start = 4.dp)) {
+        Text(d.title.ifBlank { "…" }, style = T.bodyB)
+        Text((parts + where).joinToString(" · "), style = T.small, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -254,7 +310,7 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
             if (old == null) Btn(tr("Записать", "Save"), Modifier.fillMaxWidth(), enabled = t.title.isNotBlank()) { val r = result(); c.write { saveTask(r) }; nav.pop() }
             else if (t.open) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Btn(tr("Исполнено", "Done"), Modifier.weight(1.3f), color = C.stamp) { val r = result(); c.write { saveTask(r); complete(r); say(tr("Исполнено: ", "Done: ") + r.title) }; nav.pop() }
+                Btn(tr("Исполнено", "Done"), Modifier, color = C.stamp) { val r = result(); c.write { saveTask(r); complete(r); say(tr("Исполнено: ", "Done: ") + r.title) }; nav.pop() }
                 Ghost(if (old.frog == b.today) tr("Не лягушка", "Not the frog") else tr("🐸 Лягушка", "🐸 Frog"), Modifier.weight(1f)) {
                     val r = result(); c.write { saveTask(r); setFrog(if (old.frog == b.today) null else r.copy(id = old.id)) }; nav.pop()
                 }
@@ -302,7 +358,7 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
         "wait" -> Sheet({ sheet = null }) {
             var w by remember { mutableStateOf(t.waitFor) }
             Text(tr("Поручено или жду ответа", "Handed off or waiting"), style = T.title)
-            Text(tr("Курьер будет помнить и напомнит на пятничной планёрке.", "The Courier remembers and brings it up at the Friday review."), style = T.small)
+            Text(tr("Кому поручил{|а} это дело или чей ответ ждёшь. Напомню на пятничной планёрке.", "Who you handed it to, or whose answer you wait for. I will bring it up on Friday.").let { app.deskling.domain.Say.g(it) }, style = T.small)
             Field(w, { w = it }, tr("От кого: Петров, бухгалтерия…", "Who: Peters, accounts…"), Modifier.fillMaxWidth().padding(top = 10.dp), autoFocus = true)
             val known = b.tasks.map { it.waitFor.trim() }.filter { it.isNotEmpty() }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }.take(8)
             if (known.isNotEmpty()) FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
