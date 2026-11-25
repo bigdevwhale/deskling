@@ -146,12 +146,6 @@ fun remindBefore(old: Task?, r: Task): Long {
     return (at - old.remind).coerceAtLeast(0)
 }
 
-@Composable
-fun Pill(text: String, on: Boolean, color: Color = C.acc, onClick: () -> Unit) {
-    Text(text, style = T.small.copy(color = if (on) Color.White else C.ink, fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.Bold else null), maxLines = 1,
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) color else C.track).tap(onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp))
-}
 
 /** Today, tomorrow and the rest of the next week as quick chips. */
 @Composable
@@ -159,8 +153,7 @@ fun DayChips(b: Book, sel: Long, onPick: (Long) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         (0..7).forEach { i ->
             val d = b.today + i
-            val label = when (i) { 0 -> tr("сегодня", "today"); 1 -> tr("завтра", "tomorrow"); else -> dayShort(LocalDate.ofEpochDay(d).dayOfWeek.value - 1) + " " + LocalDate.ofEpochDay(d).dayOfMonth }
-            Pill(label, sel == d) { onPick(d) }
+            DayTile(b, d, sel == d) { onPick(d) }
         }
     }
 }

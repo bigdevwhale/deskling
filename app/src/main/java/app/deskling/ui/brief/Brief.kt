@@ -39,6 +39,7 @@ import app.deskling.domain.Parse
 import app.deskling.domain.Say
 import app.deskling.domain.count
 import app.deskling.domain.minsShort
+import app.deskling.domain.fmtDayShort
 import app.deskling.domain.monthShort
 import app.deskling.domain.tr
 import app.deskling.ui.Nav
@@ -115,8 +116,8 @@ fun BriefingPage(b: Book, nav: Nav) {
                     Column(Modifier.padding(bottom = 8.dp)) {
                         Slip(b, t) { nav.push(Screen.TaskEdit(t.id)) }
                         if (!b.hot(t)) Row(Modifier.padding(top = 4.dp, start = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Pill(tr("→ завтра", "→ tomorrow"), false) { c.write { moveTo(t, b.today + 1) } }
-                            Pill(tr("→ без даты", "→ anytime"), false) { c.write { saveTask(t.copy(day = 0, time = -1)) } }
+                            Pill(tr("на завтра", "tomorrow"), false, icon = "ic_calendar") { c.write { moveTo(t, b.today + 1) } }
+                            Pill(tr("без даты", "no date"), false, icon = "ic_tray") { c.write { saveTask(t.copy(day = 0, time = -1)) } }
                         }
                     }
                 }
@@ -169,28 +170,25 @@ private fun Inbox(b: Book, onEnd: () -> Unit) {
         if (m.isNotEmpty()) Text(m, style = T.mono, modifier = Modifier.padding(top = 4.dp))
     }
     fun done(f: suspend app.deskling.AppContainer.() -> Unit) { c.write { f() } }
-    Text(tr("КОГДА", "WHEN"), style = T.sec, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Pill(tr("сегодня", "today"), false, C.acc) { done { moveTo(cur, b.today) } }
-        Pill(tr("завтра", "tomorrow"), false) { done { moveTo(cur, b.today + 1) } }
-        Pill(tr("в понедельник", "on Monday"), false) { done { moveTo(cur, Parse.nextWeekday(b.today, 1)) } }
-        Pill(tr("дата…", "a date…"), false) { pick = "day" }
-        Pill(tr("без даты", "anytime"), false) { done { saveTask(cur.copy(inbox = false)) } }
-    }
-    Text(tr("ИЛИ", "OR"), style = T.sec, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Pill(tr("отложить до…", "put off till…"), false) { pick = "shelf" }
-        Pill(tr("когда-нибудь", "someday"), false) { done { someday(cur) } }
-        Pill(tr("поручить…", "hand off…"), false) { pick = "wait" }
-        Pill(tr("в корзину", "drop"), false, C.bad) { done { drop(cur) } }
-    }
+    Text(tr("КУДА ЕГО", "WHERE IT GOES"), style = T.sec, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
+    app.deskling.ui.tasks.Choices(listOf<@Composable (Modifier) -> Unit>(
+        { m -> app.deskling.ui.tasks.Choice("ic_calendar", tr("Сегодня", "Today"), fmtDayShort(b.today), false, m, C.acc) { done { moveTo(cur, b.today) } } },
+        { m -> app.deskling.ui.tasks.Choice("ic_calendar", tr("Завтра", "Tomorrow"), fmtDayShort(b.today + 1), false, m) { done { moveTo(cur, b.today + 1) } } },
+        { m -> app.deskling.ui.tasks.Choice("ic_calendar", tr("На понедельник", "Monday"), fmtDayShort(Parse.nextWeekday(b.today, 1)), false, m) { done { moveTo(cur, Parse.nextWeekday(b.today, 1)) } } },
+        { m -> app.deskling.ui.tasks.Choice("ic_board", tr("Другой день", "Another day"), tr("выбрать в календаре", "pick it"), false, m) { pick = "day" } },
+        { m -> app.deskling.ui.tasks.Choice("ic_tray", tr("Без даты", "No date"), tr("в любой день", "any day"), false, m) { done { saveTask(cur.copy(inbox = false)) } } },
+        { m -> app.deskling.ui.tasks.Choice("prop_drawer", tr("Отложить", "Put off"), tr("до нужного месяца", "till a month"), false, m) { pick = "shelf" } },
+        { m -> app.deskling.ui.tasks.Choice("ic_envelope", tr("Поручить", "Hand off"), tr("и ждать ответа", "and wait"), false, m, C.blue) { pick = "wait" } },
+        { m -> app.deskling.ui.tasks.Choice("ic_scroll", tr("Когда-нибудь", "Someday"), tr("идея без срока", "an idea"), false, m) { done { someday(cur) } } },
+        { m -> app.deskling.ui.tasks.Choice("prop_basket", tr("В корзину", "Drop it"), tr("уже не нужно", "not needed"), false, m, C.bad) { done { drop(cur) } } },
+    ))
     Text(tr("СРОЧНОСТЬ И ВРЕМЯ", "URGENCY AND TIME"), style = T.sec, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Pill(tr("срочно", "urgent"), cur.urgent, C.bad) { t = cur.copy(urgent = !cur.urgent); c.write { saveTask(cur.copy(urgent = !cur.urgent)) } }
-        Pill(tr("важно", "important"), cur.important, C.gold) { t = cur.copy(important = !cur.important); c.write { saveTask(cur.copy(important = !cur.important)) } }
+        Pill(tr("срочно", "urgent"), cur.urgent, C.bad, icon = "prop_tray_hot") { t = cur.copy(urgent = !cur.urgent); c.write { saveTask(cur.copy(urgent = !cur.urgent)) } }
+        Pill(tr("важно", "important"), cur.important, C.gold, icon = "prop_tray_main") { t = cur.copy(important = !cur.important); c.write { saveTask(cur.copy(important = !cur.important)) } }
     }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf(15, 30, 60, 120, 240).forEach { m -> Pill("≈" + minsShort(m), cur.estimate == m) { t = cur.copy(estimate = m); c.write { saveTask(cur.copy(estimate = m)) } } }
+        listOf(15, 30, 60, 120, 240).forEach { m -> app.deskling.ui.tasks.EstTile(m, minsShort(m), cur.estimate == m) { t = cur.copy(estimate = m); c.write { saveTask(cur.copy(estimate = m)) } } }
     }
     if (b.folders.any { it.closed == 0L }) Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         b.folders.filter { it.closed == 0L }.forEach { f ->
@@ -258,10 +256,10 @@ fun ReviewPage(b: Book, nav: Nav) {
                     Column(Modifier.padding(bottom = 10.dp)) {
                         Slip(b, t) { nav.push(Screen.TaskEdit(t.id)) }
                         FlowRow(Modifier.padding(top = 4.dp, start = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Pill(tr("на понедельник", "to Monday"), false) { c.write { moveTo(t, mon).let { if (t.deadline in 1 until mon) saveTask(it.copy(deadline = 0)) } } }
-                            Pill(tr("без даты", "anytime"), false) { c.write { saveTask(t.copy(day = 0, time = -1, deadline = 0)) } }
-                            Pill(tr("когда-нибудь", "someday"), false) { c.write { someday(t.copy(deadline = 0)) } }
-                            Pill(tr("в корзину", "drop"), false, C.bad) { c.write { drop(t) } }
+                            Pill(tr("на понедельник", "to Monday"), false, icon = "ic_calendar") { c.write { moveTo(t, mon).let { if (t.deadline in 1 until mon) saveTask(it.copy(deadline = 0)) } } }
+                            Pill(tr("без даты", "no date"), false, icon = "ic_tray") { c.write { saveTask(t.copy(day = 0, time = -1, deadline = 0)) } }
+                            Pill(tr("когда-нибудь", "someday"), false, icon = "ic_scroll") { c.write { someday(t.copy(deadline = 0)) } }
+                            Pill(tr("в корзину", "drop"), false, C.bad, icon = "prop_basket") { c.write { drop(t) } }
                         }
                     }
                 }
@@ -273,8 +271,8 @@ fun ReviewPage(b: Book, nav: Nav) {
                     Column(Modifier.padding(bottom = 10.dp)) {
                         Slip(b, t) { nav.push(Screen.TaskEdit(t.id)) }
                         Row(Modifier.padding(top = 4.dp, start = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Pill(tr("ответили – готово", "answered – done"), false, C.acc) { c.write { complete(t) } }
-                            Pill(tr("напомнить в пн", "nudge on Monday"), false) { c.write { moveTo(t, mon) } }
+                            Pill(tr("ответили – готово", "answered – done"), false, icon = "ic_stamp", color = C.acc) { c.write { complete(t) } }
+                            Pill(tr("напомнить в пн", "nudge on Monday"), false, icon = "ic_bell") { c.write { moveTo(t, mon) } }
                         }
                     }
                 }
@@ -286,8 +284,8 @@ fun ReviewPage(b: Book, nav: Nav) {
                     Column(Modifier.padding(bottom = 10.dp)) {
                         Slip(b, t) { nav.push(Screen.TaskEdit(t.id)) }
                         Row(Modifier.padding(top = 4.dp, start = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Pill(tr("в план на неделю", "plan it next week"), false, C.acc) { c.write { moveTo(t, mon) } }
-                            Pill(tr("выбросить", "drop"), false, C.bad) { c.write { drop(t) } }
+                            Pill(tr("в план на неделю", "plan it next week"), false, C.acc, icon = "ic_calendar") { c.write { moveTo(t, mon) } }
+                            Pill(tr("выбросить", "drop"), false, C.bad, icon = "prop_basket") { c.write { drop(t) } }
                         }
                     }
                 }

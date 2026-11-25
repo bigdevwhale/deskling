@@ -65,7 +65,7 @@ class RenderScreens {
             "4-staff" to (3 to null), "5-task" to (0 to "task:${frog.id}"), "5b-trip" to (0 to "task:${trip.id}"), "6-capture" to (0 to "capture:$line"),
             "7-brief" to (0 to "brief"), "8-review" to (0 to "review"), "9-folder" to (1 to "folder:${folders[0].id}"), "10-member" to (3 to "member:post:secretary"),
             "11-shop" to (0 to "shop"), "12-settings" to (0 to "settings"), "13-routine" to (0 to "routine"), "14-share" to (3 to "share"),
-            "15-member-egg" to (3 to "member:post:watchman"),
+            "15-member-egg" to (3 to "member:post:watchman"), "17-when" to (0 to "task:${frog.id}:when"), "17b-est" to (0 to "task:${frog.id}:est"), "17c-ctx" to (0 to "task:${frog.id}:ctx"),
         )
         for ((n, sh) in shots.withIndex()) {
             Start.tab = sh.second.first; Start.open = sh.second.second

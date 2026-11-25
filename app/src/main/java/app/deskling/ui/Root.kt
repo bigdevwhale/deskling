@@ -75,7 +75,7 @@ object Start {
 
 /** A page over the tabs. */
 sealed class Screen {
-    data class TaskEdit(val id: Long = 0, val day: Long = 0, val folder: Long = 0, val text: String = "") : Screen()
+    data class TaskEdit(val id: Long = 0, val day: Long = 0, val folder: Long = 0, val text: String = "", val sheet: String? = null) : Screen()
     data class FolderPage(val id: Long) : Screen()
     data class FolderEdit(val id: Long = 0) : Screen()
     data class MemberPage(val key: String) : Screen()
@@ -131,7 +131,7 @@ fun Root(s: Settings) {
             "shop" -> nav.push(Screen.Shop); "settings" -> nav.push(Screen.Settings); "routine" -> nav.push(Screen.Routine)
             "brief" -> nav.push(Screen.Briefing); "review" -> nav.push(Screen.Review); "share" -> nav.share = true; "capture" -> nav.capture = ""
             else -> when {
-                o.startsWith("task:") -> nav.push(Screen.TaskEdit(o.drop(5).toLongOrNull() ?: 0))
+                o.startsWith("task:") -> o.drop(5).split(":").let { p -> nav.push(Screen.TaskEdit(p[0].toLongOrNull() ?: 0, sheet = p.getOrNull(1))) }
                 o.startsWith("folder:") -> nav.push(Screen.FolderPage(o.drop(7).toLongOrNull() ?: q.f.firstOrNull()?.id ?: 0))
                 o.startsWith("member:") -> nav.push(Screen.MemberPage(o.drop(7)))
                 o.startsWith("tool:") -> { nav.tab = 2; nav.tool = o.drop(5).toIntOrNull() ?: 0 }

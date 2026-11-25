@@ -237,12 +237,12 @@ private fun TraySheet(b: Book, tray: Tray, nav: Nav, onClose: () -> Unit) {
             Column(Modifier.padding(top = 10.dp)) {
                 Slip(b, t, swipe = false) { onClose(); nav.push(Screen.TaskEdit(t.id)) }
                 FlowRow(Modifier.padding(top = 5.dp, start = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Tray.entries.filter { it != tray }.forEach { o -> Pill("→ " + o.title, false) { c.write { toTray(t, o) } } }
+                    Tray.entries.filter { it != tray }.forEach { o -> Pill(o.title, false, icon = o.prop) { c.write { toTray(t, o) } } }
                     when (tray) {
-                        Tray.HOT -> if (t.day != b.today) Pill(tr("на сегодня", "today"), false, C.acc) { c.write { moveTo(t, b.today) } }
-                        Tray.MAIN -> Pill(tr("назначить день…", "give it a day…"), false) { onClose(); nav.push(Screen.TaskEdit(t.id)) }
-                        Tray.PASS -> Pill(tr("поручить кому-то…", "hand it to someone…"), false) { onClose(); nav.push(Screen.TaskEdit(t.id)) }
-                        Tray.BIN -> { Pill(tr("когда-нибудь", "someday"), false) { c.write { someday(t) } }; Pill(tr("выбросить", "drop it"), false, C.bad) { c.write { drop(t) } } }
+                        Tray.HOT -> if (t.day != b.today) Pill(tr("на сегодня", "today"), false, C.acc, icon = "ic_calendar") { c.write { moveTo(t, b.today) } }
+                        Tray.MAIN -> Pill(tr("назначить день…", "give it a day…"), false, icon = "ic_calendar") { onClose(); nav.push(Screen.TaskEdit(t.id)) }
+                        Tray.PASS -> Pill(tr("поручить кому-то…", "hand it to someone…"), false, C.blue, icon = "ic_envelope") { onClose(); nav.push(Screen.TaskEdit(t.id)) }
+                        Tray.BIN -> { Pill(tr("когда-нибудь", "someday"), false, icon = "ic_scroll") { c.write { someday(t) } }; Pill(tr("выбросить", "drop it"), false, C.bad, icon = "prop_basket") { c.write { drop(t) } } }
                     }
                 }
             }

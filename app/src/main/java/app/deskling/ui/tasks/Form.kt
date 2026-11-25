@@ -167,17 +167,15 @@ fun CaptureSheet(start: String, b: Book, nav: Nav, onClose: () -> Unit) {
     when (pick) {
         "when" -> Popup({ pick = null }) {
             Text(tr("Когда", "When"), style = T.h2)
-            FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Pill(tr("сегодня", "today"), d.day == b.today) { oDay = b.today }
-                Pill(tr("завтра", "tomorrow"), d.day == b.today + 1) { oDay = b.today + 1 }
-                (2..6).forEach { i -> val x = b.today + i; Pill(dayShort(LocalDate.ofEpochDay(x).dayOfWeek.value - 1) + " " + LocalDate.ofEpochDay(x).dayOfMonth, d.day == x) { oDay = x } }
-                Pill(tr("другой день…", "another day…"), false) { pick = "day" }
+            FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                (0..6).forEach { i -> val x = b.today + i; DayTile(b, x, d.day == x) { oDay = x } }
+                MoreTile(tr("другой\nдень", "another\nday")) { pick = "day" }
             }
             Text(tr("ВРЕМЯ", "TIME"), style = T.sec, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Pill(tr("любое", "any"), d.time < 0) { oTime = null }
-                listOf(9, 10, 12, 14, 15, 17, 19).forEach { h -> Pill(hm(h * 60), d.time == h * 60) { oTime = h * 60 } }
-                Pill(tr("другое…", "other…"), false) { pick = "time" }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TimeTile(-1, d.time < 0) { oTime = null }
+                listOf(9, 10, 12, 14, 15, 17, 19).forEach { h -> TimeTile(h * 60, d.time == h * 60) { oTime = h * 60 } }
+                MoreTile(tr("другое", "other")) { pick = "time" }
             }
             Btn(tr("Готово", "Done"), Modifier.fillMaxWidth().padding(top = 16.dp)) { pick = null }
         }
@@ -186,7 +184,7 @@ fun CaptureSheet(start: String, b: Book, nav: Nav, onClose: () -> Unit) {
         "est" -> Popup({ pick = null }) {
             Text(tr("Сколько займёт?", "How long will it take?"), style = T.h2)
             FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                ESTIMATES.forEach { m -> Pill(minsShort(m), d.estimate == m) { oEst = m; pick = null } }
+                ESTIMATES.forEach { m -> EstTile(m, minsShort(m), d.estimate == m) { oEst = m; pick = null } }
             }
         }
         "folder" -> Popup({ pick = null }) {
@@ -278,7 +276,7 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
             repeat = seed?.repeat ?: "", inbox = false, folderIdFrom(b, seed?.folder))
     }
     var t by remember(scr.id) { mutableStateOf(base) }
-    var sheet by remember { mutableStateOf<String?>(null) }
+    var sheet by remember { mutableStateOf(scr.sheet) }
     var del by remember { mutableStateOf(false) }
     val items = remember { mutableStateListOf<Pair<String, Boolean>>().apply { addAll(base.items) } }
     val mode = when { t.someday -> When.SOMEDAY; t.shelf > 0 -> When.SHELF; t.day > 0 -> When.DAY; t.deadline > 0 -> When.DEADLINE; else -> When.NONE }
@@ -422,8 +420,8 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
             Text(tr("Сколько займёт?", "How long will it take?"), style = T.title)
             Text(tr("Это нужно Табелю: так видно, влезает ли день.", "The timesheet needs it to see whether the day fits."), style = T.small)
             FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Pill(tr("не знаю", "not sure"), t.estimate == 0) { t = t.copy(estimate = 0); sheet = null }
-                ESTIMATES.forEach { m -> Pill(minsShort(m), t.estimate == m) { t = t.copy(estimate = m); sheet = null } }
+                EstTile(0, tr("не знаю", "not sure"), t.estimate == 0) { t = t.copy(estimate = 0); sheet = null }
+                ESTIMATES.forEach { m -> EstTile(m, minsShort(m), t.estimate == m) { t = t.copy(estimate = m); sheet = null } }
             }
         }
         "ctx" -> Sheet({ sheet = null }) {
@@ -431,7 +429,7 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
             Text(tr("По этим меткам в «Делах» можно отобрать, например, все звонки.", "In «Tasks» these let you pick out, say, all the calls."), style = T.small)
             FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Pill(tr("неважно", "anywhere"), t.context.isEmpty()) { t = t.copy(context = ""); sheet = null }
-                (Contexts.std + b.s.contexts).distinct().forEach { k -> Pill("@" + Contexts.title(k), t.context == k) { t = t.copy(context = k); sheet = null } }
+                (Contexts.std + b.s.contexts).distinct().forEach { k -> Pill(Contexts.title(k), t.context == k, icon = contextIcon(k) ?: "ic_desk") { t = t.copy(context = k); sheet = null } }
             }
         }
         "wait" -> Sheet({ sheet = null }) {
@@ -452,7 +450,7 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
             Text(tr("Напомнить", "Remind"), style = T.title)
             val at = if (t.time >= 0) c.at(t.day, t.time) else c.at(t.day, b.r.open)
             FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Pill(tr("не напоминать", "no"), t.remind == 0L) { t = t.copy(remind = 0); sheet = null }
+                Pill(tr("не напоминать", "no"), t.remind == 0L, C.mute) { t = t.copy(remind = 0); sheet = null }
                 Pill(if (t.time >= 0) tr("в ${hm(t.time)}", "at ${hm(t.time)}") else tr("утром в ${hm(b.r.open)}", "at ${hm(b.r.open)}"), t.remind == at) { t = t.copy(remind = at); sheet = null }
                 if (t.time >= 0) {
                     Pill(tr("за 15 мин", "15 min before"), t.remind == at - 900_000L) { t = t.copy(remind = at - 900_000L); sheet = null }
@@ -471,7 +469,7 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
             Text(tr("Повторять", "Repeat"), style = T.title)
             Text(tr("Когда дело сделано, следующее появится само.", "When it's done, the next one appears by itself."), style = T.small)
             FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("", "d", "wd", "w", "m", "y").forEach { r -> Pill(repeatName(r), t.repeat == r) { t = t.copy(repeat = r); sheet = null } }
+                listOf("", "d", "wd", "w", "m", "y").forEach { r -> Pill(repeatName(r), t.repeat == r, icon = if (r.isEmpty()) null else "ic_scroll") { t = t.copy(repeat = r); sheet = null } }
             }
         }
         "items" -> Sheet({ sheet = null }) {
@@ -621,10 +619,15 @@ private fun WhenSheet(b: Book, t: Task, mode: When, onChange: (Task) -> Unit, on
     var time by remember { mutableStateOf(false) }
     var until by remember { mutableStateOf(false) }
     Text(tr("Когда", "When"), style = T.title)
-    FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf(When.DAY to tr("в день", "on a day"), When.DEADLINE to tr("к сроку", "by a date"), When.NONE to tr("без даты", "no date"),
-            When.SHELF to tr("отложить до месяца", "put off till a month"), When.SOMEDAY to tr("когда-нибудь", "someday")).forEach { (k, s) ->
-            Pill(s, m == k) {
+    Box(Modifier.padding(top = 10.dp)) { Choices(listOf(When.DAY, When.DEADLINE, When.SHELF, When.SOMEDAY, When.NONE).map { k -> { mod: Modifier ->
+        val (icon, s, sub) = when (k) {
+            When.DAY -> Triple("ic_calendar", tr("В день", "On a day"), tr("и в час", "and at an hour"))
+            When.DEADLINE -> Triple("ic_hourglass", tr("К сроку", "By a date"), tr("успеть до дня", "done by then"))
+            When.SHELF -> Triple("prop_drawer", tr("Отложить", "Put off"), tr("до нужного месяца", "till a month"))
+            When.SOMEDAY -> Triple("ic_scroll", tr("Когда-нибудь", "Someday"), tr("идея без срока", "an idea"))
+            When.NONE -> Triple("ic_tray", tr("Без даты", "No date"), tr("в любой день", "any day"))
+        }
+        Choice(icon, s, sub, m == k, mod) {
                 m = k
                 when (k) {
                     When.DAY -> onChange(t.copy(day = if (t.day > 0) t.day else b.today, shelf = 0, someday = false))
@@ -634,17 +637,13 @@ private fun WhenSheet(b: Book, t: Task, mode: When, onChange: (Task) -> Unit, on
                     When.SOMEDAY -> { onChange(t.copy(day = 0, time = -1, shelf = 0, someday = true, kind = 0)); onDone() }
                 }
             }
-        }
-    }
+        } }) }
     when (m) {
         When.DAY, When.DEADLINE -> {
             val sel = if (m == When.DAY) (if (until) maxOf(t.until, t.day) else t.day) else t.deadline
             fun set(d: Long) = onChange(if (m == When.DEADLINE) t.copy(deadline = d) else if (until) t.copy(until = maxOf(d, t.day)) else t.copy(day = d, until = if (t.trip) maxOf(t.until, d) else t.until))
-            FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                (0..6).forEach { i ->
-                    val d = b.today + i
-                    Pill(when (i) { 0 -> tr("сегодня", "today"); 1 -> tr("завтра", "tomorrow"); else -> dayShort(LocalDate.ofEpochDay(d).dayOfWeek.value - 1) + " " + LocalDate.ofEpochDay(d).dayOfMonth }, sel == d) { set(d) }
-                }
+            FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                (0..6).forEach { i -> val d = b.today + i; DayTile(b, d, sel == d) { set(d) } }
             }
             Column(Modifier.fillMaxWidth().padding(top = 10.dp).card().padding(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -656,14 +655,14 @@ private fun WhenSheet(b: Book, t: Task, mode: When, onChange: (Task) -> Unit, on
             }
             if (m == When.DAY) {
                 Text(tr("ВРЕМЯ", "TIME"), style = T.sec, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val std = listOf(9, 10, 11, 12, 14, 15, 16, 17, 19).map { it * 60 }
-                    Pill(tr("любое", "any"), t.time < 0) { onChange(t.copy(time = -1)) }
-                    std.forEach { x -> Pill(hm(x), t.time == x) { onChange(t.copy(time = x)) } }
-                    Pill(if (t.time >= 0 && t.time !in std) hm(t.time) else tr("другое…", "other…"), t.time >= 0 && t.time !in std) { time = true }
+                    TimeTile(-1, t.time < 0) { onChange(t.copy(time = -1)) }
+                    std.forEach { x -> TimeTile(x, t.time == x) { onChange(t.copy(time = x)) } }
+                    if (t.time >= 0 && t.time !in std) TimeTile(t.time, true) { time = true } else MoreTile(tr("другое", "other")) { time = true }
                 }
                 Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Pill(tr("✈ командировка", "✈ business trip"), t.trip) { onChange(t.copy(kind = if (t.trip) 0 else 1, until = if (t.trip) 0 else maxOf(t.until, t.day))); until = false }
+                    Pill(tr("командировка", "business trip"), t.trip, C.blue, icon = "ic_suitcase") { onChange(t.copy(kind = if (t.trip) 0 else 1, until = if (t.trip) 0 else maxOf(t.until, t.day))); until = false }
                     if (t.trip) Pill(if (until) tr("выбери последний день ↑", "pick the last day ↑") else tr("по ", "till ") + fmtDayShort(maxOf(t.until, t.day)), until) { until = !until }
                 }
             }
