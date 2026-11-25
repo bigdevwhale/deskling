@@ -297,7 +297,7 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (old == null) Badge(tr("новое дело", "new task"), C.acc)
                         if (!t.open) Badge(tr("исполнено", "done"), C.stamp)
-                        if (t.frog == b.today && t.open) Badge(tr("🐸 лягушка дня", "🐸 frog of the day"), C.ok)
+                        if (t.frog == b.today && t.open) Badge(tr("🐸 трудное дело дня", "🐸 hardest task"), C.ok)
                         if (b.overdue(t)) Badge(tr("просрочено", "overdue"), C.bad)
                         if (t.open && !t.trip && (t.urgent || t.important)) Badge(Tray.of(t).title.lowercase(), if (t.urgent) C.bad else C.gold)
                         if (t.trip) Badge(tr("командировка", "business trip"), C.blue)
@@ -356,7 +356,7 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
             if (old == null) Btn(tr("Записать", "Save"), Modifier.fillMaxWidth(), enabled = t.title.isNotBlank()) { val r = result(); c.write { saveTask(r) }; nav.pop() }
             else if (t.open) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Btn(tr("Исполнено", "Done"), Modifier, color = C.stamp) { val r = result(); c.write { saveTask(r); complete(r); say(tr("Исполнено: ", "Done: ") + r.title) }; nav.pop() }
-                Ghost(if (old.frog == b.today) tr("Не лягушка", "Not the frog") else tr("🐸 Лягушка", "🐸 Frog"), Modifier.weight(1f)) {
+                Ghost(if (old.frog == b.today) tr("Не трудное", "Not the hardest") else tr("🐸 Трудное", "🐸 Hardest"), Modifier.weight(1f)) {
                     val r = result(); c.write { saveTask(r); setFrog(if (old.frog == b.today) null else r.copy(id = old.id)) }; nav.pop()
                 }
             } else Ghost(tr("Вернуть в работу", "Reopen"), Modifier.fillMaxWidth()) { c.write { reopen(t) }; nav.pop() }

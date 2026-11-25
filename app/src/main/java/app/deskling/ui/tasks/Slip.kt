@@ -215,7 +215,7 @@ fun NowCard(b: Book, t: Task, onOpen: () -> Unit) {
             if (t.frog == b.today) Pic("ic_frog", 30.dp, Modifier.align(Alignment.TopStart).padding(4.dp))
         }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Text(if (t.frog == b.today) tr("Лягушка – съешь первой", "The frog – eat it first") else if (b.overdue(t)) tr("Хвост со вчера", "Left from before") else tr("Сейчас", "Now"),
+            Text(if (t.frog == b.today) tr("Трудное – начни с него", "The hardest – start with it") else if (b.overdue(t)) tr("Хвост со вчера", "Left from before") else tr("Сейчас", "Now"),
                 style = T.handS.copy(color = if (b.overdue(t)) C.bad else C.mute))
             Text(t.title, style = T.h3, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Things(b, t, showDay = false, overdue = false)

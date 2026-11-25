@@ -48,8 +48,8 @@ fun introFor(top: Screen?, tab: Int): Intro? = when (top) {
         0 -> Intro("i.home", "secretary", tr("Это ваша контора", "This is your office"), listOf(
             tr("Синяя чернильница внизу – «Записать». Говорите или пишите как есть: «позвонить заказчику в пятницу в 15:00» – дата и время поймутся сами.",
                 "The blue inkwell below is «Jot down». Say or type it as it is: «call the client on Friday at 3pm» – the date and time get understood by themselves."),
-            tr("Утром – летучка: разбираем входящие, проверяем, влезает ли день, и выбираем лягушку – самое неприятное дело, которое лучше сделать первым.",
-                "In the morning – the briefing: sort the inbox, check the day fits, and pick the frog – the nastiest task, best done first."),
+            tr("Утром – летучка: разбираем входящие, проверяем, влезает ли день, и выбираем трудное дело дня – самое неприятное, которое лучше сделать первым.",
+                "In the morning – the briefing: sort the inbox, check the day fits, and pick the hardest task of the day – best done first."),
             tr("Сотрудники вылупляются, когда их работа впервые понадобится, и растут от сделанных дел. Нажмите на любого – откроется личное дело.",
                 "Staff hatch when their kind of work first comes up and grow as things get done. Tap anyone to open their file."),
             tr("Скрепки за дела, летучки и честные дни тратятся в лавке на обстановку конторы.", "Paperclips from tasks, briefings and honest days buy furniture in the shop.")))
@@ -64,7 +64,7 @@ fun introFor(top: Screen?, tab: Int): Intro? = when (top) {
                 "The timesheet is a reverse calendar: sleep, meals, the commute and rest come out first, and you see what's really free. If the plan won't fit, the Clockmaker stamps it and offers to move the extra.")))
         else -> Intro("i.staff", "accountant", tr("Штат", "The staff"), listOf(
             tr("Шесть должностей: секретарь, курьер, архивариус, часовщик, счетовод и сторож. Пустые – это вакансии, вылупятся сами.", "Six posts: secretary, courier, archivist, clockmaker, accountant and watchman. Empty ones are vacancies – they'll hatch by themselves."),
-            tr("Печати – за сделанное, лягушек, честные дни, вечера дома вовремя и многое другое.", "Stamps – for work done, frogs, honest days, evenings home on time and more."),
+            tr("Печати – за сделанное, трудные дела первыми, честные дни, вечера дома вовремя и многое другое.", "Stamps – for work done, hardest tasks first, honest days, evenings home on time and more."),
             tr("Отчёт – неделя против прошлой, двенадцать недель и открытка, чтобы поделиться.", "The report – this week against the last, twelve weeks, and a card to share.")))
     }
     is Screen.TaskEdit -> Intro("i.task", "secretary", tr("Карточка дела", "A task's card"), listOf(
@@ -74,7 +74,7 @@ fun introFor(top: Screen?, tab: Int): Intro? = when (top) {
     Screen.Briefing -> Intro("i.brief", "secretary", tr("Утренняя летучка", "The morning briefing"), listOf(
         tr("Сначала входящие – по одному: день, лоток, папка или в корзину.", "First the inbox, one at a time: a day, a tray, a folder, or the basket."),
         tr("Потом – влезает ли сегодняшний план в свободные часы.", "Then – does today's plan fit the free hours."),
-        tr("И лягушка дня: самое неприятное дело, которое лучше сделать первым.", "And the frog of the day: the nastiest task, best done first.")))
+        tr("И трудное дело дня: самое неприятное, которое лучше сделать первым.", "And the hardest task of the day: best done first.")))
     Screen.Review -> Intro("i.review", "accountant", tr("Пятничная планёрка", "The Friday review"), listOf(
         tr("Итоги недели, хвосты, поручения, архив и главное на следующую неделю.", "The week's totals, the overdue tails, errands, the archive and what matters next week."),
         tr("Десять минут в пятницу – и в понедельник не надо вспоминать, на чём остановились.", "Ten minutes on Friday – and on Monday there's no need to remember where you stopped.")))

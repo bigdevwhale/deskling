@@ -108,8 +108,8 @@ fun ShopPage(b: Book, nav: Nav) {
                 c.write { if (buy(id)) say(tr("Теперь в конторе: ${d.title.lowercase()}", "Now in the office: ${d.title.lowercase()}")) }; trying = null
             }
         } }
-        Text(tr("Скрепки: 2 за дело, 5 за лягушку, 5 за честный день, 3 за летучку, 10 за планёрку, 2 за вечер дома вовремя, 5 за печать и ещё за задания. Чернила блеска для сотрудника – в его личном деле.",
-            "Paperclips: 2 per task, 5 per frog, 5 per honest day, 3 per briefing, 10 per review, 2 per evening home on time, 5 per stamp, plus tasks. Shine ink for a member of staff is in their file."),
+        Text(tr("Скрепки: 2 за дело, 5 за трудное дело дня, 5 за честный день, 3 за летучку, 10 за планёрку, 2 за вечер дома вовремя, 5 за печать и ещё за задания. Чернила блеска для сотрудника – в его личном деле.",
+            "Paperclips: 2 per task, 5 per hardest task done first, 5 per honest day, 3 per briefing, 10 per review, 2 per evening home on time, 5 per stamp, plus tasks. Shine ink for a member of staff is in their file."),
             style = T.tiny, modifier = Modifier.padding(top = 16.dp))
     }
 }
@@ -132,7 +132,7 @@ fun SettingsPage(b: Book, nav: Nav) {
             Text("+ " + tr("свой", "own"), style = T.smallB.copy(color = C.acc), modifier = Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, C.acc, RoundedCornerShape(8.dp)).tap { ctxAdd = true }.padding(horizontal = 10.dp, vertical = 6.dp))
         }
         Section(tr("Уведомления", "Notifications"))
-        Toggle(tr("Утренний список", "The morning list"), tr("в начале рабочего дня: что сегодня, лягушка, что вернулось из отложенного", "at opening: what's today, the frog, what came back from the shelf"), b.s.digest) { v -> c.write { settings.update { it.copy(digest = v) } } }
+        Toggle(tr("Утренний список", "The morning list"), tr("в начале рабочего дня: что сегодня, трудное дело дня, что вернулось из отложенного", "at opening: what's today, the hardest task, what came back from the shelf"), b.s.digest) { v -> c.write { settings.update { it.copy(digest = v) } } }
         Toggle(tr("Слово Сторожа", "The Watchman's word"), tr("в конце рабочего дня: контора закрывается", "at closing time: the office is closing"), b.s.closing) { v -> c.write { settings.update { it.copy(closing = v) } } }
         Text(tr("Напоминания о делах приходят в своё время – их настраивают в самом деле.", "Task reminders come on time – set them in the task itself."), style = T.tiny, modifier = Modifier.padding(top = 6.dp))
         Section(tr("Оформление", "Look"))

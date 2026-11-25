@@ -154,7 +154,7 @@ class Painter(private val ctx: Context, private val b: Book) {
         frame(c, tr("Служебная записка", "Memo"), tr("неделя с ${fmtDay(w0)}", "week of ${fmtDay(w0)}"))
         row(c, 330f, tr("Сделано дел", "Tasks done"), fmt(l.size))
         row(c, 388f, tr("Часов работы", "Hours of work"), fmt1(l.sumOf { b.est(it) } / 60.0))
-        row(c, 446f, tr("Лягушек съедено", "Frogs eaten"), fmt(l.count { b.frogEaten(it) }))
+        row(c, 446f, tr("Трудных – первыми", "Hardest first"), fmt(l.count { b.frogEaten(it) }))
         row(c, 504f, tr("Честных дней", "Honest days"), fmt(b.honest.count { it in w0..w0 + 6 }))
         row(c, 562f, tr("Домой вовремя", "Home on time"), fmt(b.onTime.count { it in w0..w0 + 6 }))
         // the days as columns of stamped slips
@@ -179,7 +179,7 @@ class Painter(private val ctx: Context, private val b: Book) {
         frame(c, tr("Квартальный отчёт", "Quarterly report"), tr("$q-й квартал ${t.year} · ${Level.title(b.level).lowercase()}", "Q$q ${t.year} · ${Level.title(b.level).lowercase()}"))
         row(c, 330f, tr("Сделано дел", "Tasks done"), fmt(l.size))
         row(c, 388f, tr("Часов работы", "Hours of work"), fmt1(l.sumOf { b.est(it) } / 60.0))
-        row(c, 446f, tr("Лягушек съедено", "Frogs eaten"), fmt(l.count { b.frogEaten(it) }))
+        row(c, 446f, tr("Трудных – первыми", "Hardest first"), fmt(l.count { b.frogEaten(it) }))
         row(c, 504f, tr("Честных дней", "Honest days"), fmt(b.honest.count { it >= from }))
         row(c, 562f, tr("Проектов сдано", "Projects delivered"), fmt(b.folders.count { it.closed >= from }))
         val top = l.groupBy { it.folderId }.filterKeys { it > 0 }.maxByOrNull { it.value.size }

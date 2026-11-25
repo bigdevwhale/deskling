@@ -123,12 +123,12 @@ fun BriefingPage(b: Book, nav: Nav) {
                 val moves = b.unload(b.today)
                 if (moves.isNotEmpty()) Ghost(tr("Перенести лишнее (${moves.size})", "Move the extra (${moves.size})"), Modifier.fillMaxWidth()) { c.write { unload(moves) } }
                 Spacer(Modifier.height(12.dp))
-                Btn(tr("Дальше: лягушка", "Next: the frog"), Modifier.fillMaxWidth()) { step = 2 }
+                Btn(tr("Дальше: трудное дело", "Next: the hardest task"), Modifier.fillMaxWidth()) { step = 2 }
             }
             else -> {
-                Says(b, "secretary", tr("Какое дело сегодня самое неприятное? Съешь эту лягушку первой – дальше будет легче.", "Which task today is the nastiest? Eat that frog first – the rest gets easier."))
+                Says(b, "secretary", tr("Какое дело сегодня самое трудное или неприятное? Начни с него – дальше будет легче.", "Which task today is the hardest? Start with it – the rest gets easier."))
                 val list = b.todayList
-                if (list.isEmpty()) Text(tr("На сегодня нет дел – лягушек тоже.", "No tasks today – no frogs either."), style = T.small)
+                if (list.isEmpty()) Text(tr("На сегодня нет дел – трудных тоже.", "No tasks today – no hard ones either."), style = T.small)
                 list.forEach { t ->
                     val on = t.frog == b.today
                     Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).card(color = if (on) C.okSoft else C.card).tap { c.write { setFrog(if (on) null else t) } }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -239,8 +239,8 @@ fun ReviewPage(b: Book, nav: Nav) {
         when (step) {
             0 -> {
                 val w = b.doneIn(b.week, b.week + 6)
-                Says(b, "accountant", tr("Неделя: ${count(w.size, "дело", "дела", "дел", "task", "tasks")}, лягушек ${w.count { b.frogEaten(it) }}, честных дней ${b.honest.count { it >= b.week }}.",
-                    "The week: ${count(w.size, "дело", "дела", "дел", "task", "tasks")}, ${w.count { b.frogEaten(it) }} frogs, ${b.honest.count { it >= b.week }} honest days."), 3)
+                Says(b, "accountant", tr("Неделя: ${count(w.size, "дело", "дела", "дел", "task", "tasks")}, трудных первыми ${w.count { b.frogEaten(it) }}, честных дней ${b.honest.count { it >= b.week }}.",
+                    "The week: ${count(w.size, "дело", "дела", "дел", "task", "tasks")}, ${w.count { b.frogEaten(it) }} hardest first, ${b.honest.count { it >= b.week }} honest days."), 3)
                 w.groupBy { it.folderId }.forEach { (fid, l) ->
                     val f = b.folderById[fid]
                     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {

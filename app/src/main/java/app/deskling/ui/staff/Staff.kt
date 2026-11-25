@@ -174,7 +174,7 @@ private fun Report(b: Book, nav: Nav) {
         listOf(
             tr("Сделано дел", "Tasks done") to (fmt(now.size) to fmt(last.size)),
             tr("Часов работы", "Hours of work") to (app.deskling.domain.fmt1(time(now) / 60.0) to app.deskling.domain.fmt1(time(last) / 60.0)),
-            tr("Лягушек", "Frogs eaten") to (fmt(frogs(now)) to fmt(frogs(last))),
+            tr("Трудных – первыми", "Hardest first") to (fmt(frogs(now)) to fmt(frogs(last))),
             tr("Честных дней", "Honest days") to (fmt(honest(w0, w0 + 6)) to fmt(honest(w1, w1 + 6))),
             tr("Домой вовремя", "Home on time") to (fmt(b.onTime.count { it >= w0 }) to fmt(b.onTime.count { it in w1 until w0 })),
             tr("Хвостов сейчас", "Overdue now") to (fmt(b.overdueList.size) to "–"),
