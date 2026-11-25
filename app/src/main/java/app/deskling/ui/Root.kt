@@ -142,14 +142,7 @@ fun Root(s: Settings) {
         Start.open = null
     }
 
-    val grid = C.blue.copy(alpha = if (C.dark) .07f else .09f)
-    Box(Modifier.fillMaxSize().background(C.bg).drawBehind {
-        // office graph paper
-        val st = 22.dp.toPx(); var x = 0f
-        while (x < size.width) { drawLine(grid, Offset(x, 0f), Offset(x, size.height), 1f); x += st }
-        var y = 0f
-        while (y < size.height) { drawLine(grid, Offset(0f, y), Offset(size.width, y), 1f); y += st }
-    }) {
+    Box(Modifier.fillMaxSize().background(C.bg)) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).statusBarsPadding()) {
                 when (nav.tab) {
@@ -158,8 +151,13 @@ fun Root(s: Settings) {
                     2 -> app.deskling.ui.desk.DeskScreen(b, nav)
                     else -> app.deskling.ui.staff.StaffScreen(b, nav)
                 }
+                // the one loud thing on the screen: the red stamp that writes a task down
+                if (nav.tab == 1) Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 14.dp).size(58.dp).shadow(6.dp, RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(16.dp)).background(C.stamp).clickable { nav.capture = "" }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.PLUS, Color.White, 28.dp)
+                }
             }
-            Dock(nav.tab, b.inbox.size, { nav.tab = it }) { nav.capture = "" }
+            Dock(nav.tab, b.inbox.size) { nav.tab = it }
         }
         for (scr in nav.stack) Box(Modifier.fillMaxSize()) {
             when (scr) {
@@ -187,43 +185,25 @@ fun Root(s: Settings) {
     }
 }
 
-/**
- * The bottom of the desk: a strip of ticker tape to tell the Secretary something (tap it), and under it the card-file dividers –
- * four coloured index tabs, the chosen one standing up and its colour running down to the edge.
- */
+/** The bottom bar: four places, each a pixel thing and a word; the chosen one gets its colour as a short bar on top. */
 @Composable
-private fun Dock(sel: Int, inbox: Int, onSel: (Int) -> Unit, onCapture: () -> Unit) {
+private fun Dock(sel: Int, inbox: Int, onSel: (Int) -> Unit) {
     val tabs = listOf(Triple(tr("Контора", "Office"), "desk", Color(0xFF2F6B4F)), Triple(tr("Дела", "Tasks"), "tray", Color(0xFFB8872E)),
         Triple(tr("Стол", "Desk"), "board", Color(0xFFB5413A)), Triple(tr("Штат", "Staff"), "stamp", Color(0xFF2F4A7A)))
-    val paper = C.card; val dots = C.line; val ink = C.ink
-    Column(Modifier.fillMaxWidth()) {
-        // the ticker tape
-        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).shadow(2.dp).background(paper).drawBehind {
-            var x = 6.dp.toPx(); while (x < size.width) { drawCircle(dots, 1.6.dp.toPx(), Offset(x, 4.dp.toPx())); drawCircle(dots, 1.6.dp.toPx(), Offset(x, size.height - 4.dp.toPx())); x += 12.dp.toPx() }
-        }.clickable(remember { MutableInteractionSource() }, null, onClick = onCapture).padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.EDIT, C.stamp, 18.dp)
-            Text(tr("Записать дело…", "Jot down a task…"), style = T.mono.copy(color = ink, fontSize = 15.sp), modifier = Modifier.weight(1f).padding(start = 10.dp))
-            Text("▍", style = T.mono.copy(color = C.stamp, fontSize = 15.sp))
-        }
-        Spacer(Modifier.height(6.dp))
-        // the index tabs
-        val col = tabs[sel].third
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            tabs.forEachIndexed { i, (label, ic, color) ->
-                val on = i == sel
-                Row(Modifier.weight(1f).clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)).background(if (on) color else lerp(color, C.bg, .55f))
-                    .clickable(remember { MutableInteractionSource() }, null) { onSel(i) }.padding(top = if (on) 9.dp else 6.dp, bottom = 6.dp, start = 4.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                    Box {
-                        Ico(ic, if (on) 26.dp else 22.dp, dim = !on)
-                        if (i == 1 && inbox > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-4).dp).size(15.dp).clip(CircleShape).background(C.stamp), contentAlignment = Alignment.Center) {
-                            Text("${minOf(inbox, 99)}", style = T.tiny.copy(color = Color.White, fontSize = 8.sp))
-                        }
+    Row(Modifier.fillMaxWidth().shadow(8.dp).background(C.card).navigationBarsPadding().padding(bottom = 4.dp)) {
+        tabs.forEachIndexed { i, (label, ic, color) ->
+            val on = i == sel
+            Column(Modifier.weight(1f).clickable(remember { MutableInteractionSource() }, null) { onSel(i) }.drawBehind {
+                if (on) drawRect(color, Offset(size.width * .3f, 0f), androidx.compose.ui.geometry.Size(size.width * .4f, 3.dp.toPx()))
+            }.padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box {
+                    Ico(ic, 28.dp, dim = !on)
+                    if (i == 1 && inbox > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-3).dp).size(15.dp).clip(CircleShape).background(C.stamp), contentAlignment = Alignment.Center) {
+                        Text("${minOf(inbox, 99)}", style = T.tiny.copy(color = Color.White, fontSize = 8.sp))
                     }
-                    Text(label, style = T.smallB.copy(color = if (on) Color.White else C.ink.copy(alpha = .75f), fontSize = 12.sp), modifier = Modifier.padding(start = 4.dp), maxLines = 1)
                 }
+                Text(label, style = T.tiny.copy(color = if (on) C.ink else C.mute, fontSize = 11.sp))
             }
         }
-        Box(Modifier.fillMaxWidth().background(col).navigationBarsPadding().height(4.dp))
     }
 }

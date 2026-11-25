@@ -24,9 +24,9 @@ class Pal(
 
 private fun c(hex: Long) = Color(0xFF000000 or hex)
 
-val Light = Pal(false, c(0xE4E7E1), c(0xFDFDF8), c(0xEEF0EA), c(0x1F262B), c(0x6C757A), c(0xCDD3CC), c(0xD7DCD5),
+val Light = Pal(false, c(0xF1EFE9), c(0xFFFFFF), c(0xF6F4EF), c(0x1F262B), c(0x7A8084), c(0xE3E0D8), c(0xE9E6DE),
     c(0x2F6B4F), c(0xFFFFFF), c(0xDCEADF), c(0x3F7F5A), c(0xDDEDDC), c(0xB8872E), c(0xF3E8CC), c(0xB5413A),
-    listOf(c(0xD7DCD5), c(0xC9DDC9), c(0x93BFA0), c(0x5C9474), c(0x2F6B4F)), Color(0x2A1F262B), c(0x9AA39C), c(0x8A5A34), c(0x6B4426),
+    listOf(c(0xD7DCD5), c(0xC9DDC9), c(0x93BFA0), c(0x5C9474), c(0x2F6B4F)), Color(0x141F262B), c(0xD8D4CA), c(0x8A5A34), c(0x6B4426),
     c(0xB5413A), c(0x2F4A7A), c(0xC69A63))
 
 val Dark = Pal(true, c(0x121816), c(0x1D2421), c(0x252D29), c(0xE8ECE6), c(0x97A19B), c(0x33403A), c(0x2C3632),
@@ -55,14 +55,14 @@ val Hand = FontFamily(Font(R.font.caveat_medium, FontWeight.Normal), Font(R.font
 
 object T {
     val title get() = TextStyle(fontFamily = Mono, fontSize = 24.sp, lineHeight = 30.sp, color = C.ink)
-    val h2 get() = TextStyle(fontFamily = Mono, fontSize = 19.sp, lineHeight = 24.sp, color = C.ink)
+    val h2 get() = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 24.sp, color = C.ink)
     val h3 get() = TextStyle(fontFamily = Nunito, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 21.sp, color = C.ink)
     val body get() = TextStyle(fontFamily = Nunito, fontSize = 15.sp, lineHeight = 21.sp, color = C.ink)
     val bodyB get() = TextStyle(fontFamily = Nunito, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 21.sp, color = C.ink)
     val small get() = TextStyle(fontFamily = Nunito, fontSize = 13.sp, lineHeight = 17.sp, color = C.mute)
     val smallB get() = TextStyle(fontFamily = Nunito, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 17.sp, color = C.ink)
     val tiny get() = TextStyle(fontFamily = Nunito, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, lineHeight = 14.sp, color = C.mute)
-    val sec get() = TextStyle(fontFamily = Mono, fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 1.5.sp, color = C.blue)
+    val sec get() = TextStyle(fontFamily = Nunito, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 15.sp, letterSpacing = .8.sp, color = C.mute)
     val num get() = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 26.sp, color = C.ink)
     val numS get() = TextStyle(fontFamily = Nunito, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, lineHeight = 19.sp, color = C.ink)
     val big get() = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 40.sp, lineHeight = 46.sp, color = C.ink)

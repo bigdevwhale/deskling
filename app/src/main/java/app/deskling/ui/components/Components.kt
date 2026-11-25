@@ -65,16 +65,14 @@ import kotlin.math.max
 
 /** A sheet of parchment in a pixel frame: a hard shadow below, a thin ink border, small corners. */
 fun Modifier.card(r: Dp = 10.dp, color: Color? = null) = this
-    // a sheet of office paper: straight corners, a soft shadow on the desk, a thin rule round it
-    .drawBehind { drawRect(C.shadow, topLeft = Offset(1.5.dp.toPx(), 2.5.dp.toPx()), size = size) }
-    .clip(RoundedCornerShape(2.dp)).background(C.card).background(color ?: C.card).border(1.dp, C.frame, RoundedCornerShape(2.dp))
+    // a sheet of paper lying on the desk: no frame, just its shadow
+    .drawBehind { drawRoundRect(C.shadow, topLeft = Offset(0f, 1.5.dp.toPx()), size = size, cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx())) }
+    .clip(RoundedCornerShape(6.dp)).background(C.card).background(color ?: C.card)
 
 /** A raised button face: its colour, and a darker lip along the bottom. */
 fun Modifier.bevel(color: Color, on: Boolean = true) = this
     // a rubber stamp: a solid block of ink with a thin inner rule, like the impression it leaves
-    .clip(RoundedCornerShape(3.dp)).background(if (on) color else C.track)
-    .drawBehind { val i = 3.dp.toPx(); drawRect(Color.White.copy(alpha = if (on) .55f else .0f), Offset(i, i), androidx.compose.ui.geometry.Size(size.width - 2 * i, size.height - 2 * i),
-        style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx())) }
+    .clip(RoundedCornerShape(6.dp)).background(if (on) color else C.track)
 
 fun Modifier.tap(onClick: () -> Unit) = this.clickable(MutableInteractionSource(), null, onClick = onClick)
 
@@ -87,14 +85,13 @@ fun Card(modifier: Modifier = Modifier, pad: Dp = 16.dp, onClick: (() -> Unit)? 
 fun Btn(text: String, modifier: Modifier = Modifier, color: Color = C.acc, ink: Color = C.accInk, enabled: Boolean = true, small: Boolean = false, onClick: () -> Unit) {
     Box(modifier.padding(bottom = 3.dp).bevel(color, enabled)
         .clickable(enabled = enabled, onClick = onClick).padding(horizontal = if (small) 14.dp else 20.dp, vertical = if (small) 7.dp else 13.dp), contentAlignment = Alignment.Center) {
-        Text(text.uppercase(), style = T.btn.copy(color = if (enabled) ink else C.mute, fontSize = if (small) T.smallB.fontSize else T.btn.fontSize * .92f, letterSpacing = androidx.compose.ui.unit.TextUnit(1.5f, androidx.compose.ui.unit.TextUnitType.Sp)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, style = T.btn.copy(color = if (enabled) ink else C.mute, fontSize = if (small) T.smallB.fontSize else T.btn.fontSize), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
 fun Ghost(text: String, modifier: Modifier = Modifier, color: Color = C.ink, small: Boolean = false, onClick: () -> Unit) {
-    Box(modifier.padding(bottom = 3.dp).clip(RoundedCornerShape(3.dp)).border(1.5.dp, color.copy(alpha = .7f), RoundedCornerShape(3.dp)).padding(2.dp)
-        .border(.8.dp, color.copy(alpha = .45f), RoundedCornerShape(2.dp)).clickable(onClick = onClick)
+    Box(modifier.padding(bottom = 3.dp).clip(RoundedCornerShape(6.dp)).border(1.dp, C.frame, RoundedCornerShape(6.dp)).clickable(onClick = onClick)
         .padding(horizontal = if (small) 12.dp else 18.dp, vertical = if (small) 6.dp else 12.dp), contentAlignment = Alignment.Center) {
         Text(text, style = (if (small) T.smallB else T.btn.copy(fontSize = T.btn.fontSize * .9f)).copy(color = color), maxLines = 1)
     }
@@ -110,16 +107,15 @@ fun Chip(text: String, on: Boolean, modifier: Modifier = Modifier, color: Color 
 
 @Composable
 fun Segments(items: List<String>, sel: Int, modifier: Modifier = Modifier, onSel: (Int) -> Unit) {
-    // index tabs of a card file: the chosen one stands up in white paper, the rest sit behind in grey
-    val line = C.frame
-    Row(modifier.fillMaxWidth().drawBehind { drawLine(line, Offset(0f, size.height - .5f), Offset(size.width, size.height - .5f), 1.dp.toPx()) }, horizontalArrangement = Arrangement.spacedBy(3.dp),
-        verticalAlignment = Alignment.Bottom) {
+    // quiet tabs: words, the chosen one dark and underlined in ink
+    val line = C.line; val acc = C.acc
+    Row(modifier.fillMaxWidth().drawBehind { drawLine(line, Offset(0f, size.height - .5f), Offset(size.width, size.height - .5f), 1.dp.toPx()) }) {
         items.forEachIndexed { i, s ->
             val on = i == sel
-            Box(Modifier.weight(1f).clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)).background(if (on) C.card else C.track)
-                .border(1.dp, if (on) line else Color.Transparent, RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)).clickable { onSel(i) }
-                .padding(vertical = if (on) 9.dp else 6.dp), contentAlignment = Alignment.Center) {
-                Text(s, style = T.smallB.copy(color = if (on) C.ink else C.mute), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Box(Modifier.weight(1f).clickable(MutableInteractionSource(), null) { onSel(i) }.drawBehind {
+                if (on) drawRect(acc, Offset(size.width * .15f, size.height - 3.dp.toPx()), androidx.compose.ui.geometry.Size(size.width * .7f, 3.dp.toPx()))
+            }.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                Text(s, style = (if (on) T.smallB else T.small).copy(fontSize = androidx.compose.ui.unit.TextUnit(14f, androidx.compose.ui.unit.TextUnitType.Sp), color = if (on) C.ink else C.mute), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -203,10 +199,9 @@ fun Sheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     BackHandler(onBack = onDismiss)
     // a tall sheet (the tasks, many hobbies) never covers it all: a strip of dim stays above to tap, and the cross closes it too
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0x88000000)).tap(onDismiss), contentAlignment = Alignment.BottomCenter) {
-        Box(Modifier.fillMaxWidth().heightIn(max = maxHeight * .9f).clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)).background(C.card).tap {}) {
+        Box(Modifier.fillMaxWidth().heightIn(max = maxHeight * .9f).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(C.bg).tap {}) {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp)) {
-                // the perforation of a page torn off a pad
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { repeat(18) { Box(Modifier.size(4.dp).clip(CircleShape).background(C.line)) } }
+                Box(Modifier.align(Alignment.CenterHorizontally).width(40.dp).height(4.dp).clip(RoundedCornerShape(50)).background(C.line))
                 Spacer(Modifier.height(12.dp)); content()
             }
             Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(40.dp).clip(CircleShape).tap(onDismiss), contentAlignment = Alignment.Center) { Icon(Icons.CLOSE, C.mute, 20.dp) }
@@ -227,7 +222,7 @@ fun Field(value: String, onChange: (String) -> Unit, hint: String, modifier: Mod
     androidx.compose.runtime.LaunchedEffect(focused) { if (focused && number) { kotlinx.coroutines.delay(40); tv = tv.copy(selection = androidx.compose.ui.text.TextRange(0, tv.text.length)) } }
     // a blank on a form: a line to write on rather than a box
     val rule = C.frame
-    Box(modifier.background(C.card2.copy(alpha = .6f)).drawBehind { drawLine(rule, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1.5.dp.toPx()) }.padding(horizontal = 10.dp, vertical = 11.dp)) {
+    Box(modifier.clip(RoundedCornerShape(8.dp)).background(C.card).drawBehind { drawLine(rule, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1.dp.toPx()) }.padding(horizontal = 12.dp, vertical = 11.dp)) {
         if (value.isEmpty()) Text(hint, style = style.copy(color = C.mute), modifier = if (center) Modifier.fillMaxWidth() else Modifier, textAlign = if (center) TextAlign.Center else null)
         BasicTextField(tv, { tv = it; if (it.text != value) onChange(it.text) }, modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused = it.isFocused }, textStyle = style.copy(color = C.ink, textAlign = if (center) TextAlign.Center else TextAlign.Start), singleLine = single,
             keyboardOptions = if (number) KeyboardOptions(keyboardType = KeyboardType.Decimal) else KeyboardOptions.Default, cursorBrush = SolidColor(C.acc))

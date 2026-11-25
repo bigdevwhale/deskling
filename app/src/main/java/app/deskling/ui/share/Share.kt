@@ -202,7 +202,7 @@ class Painter(private val ctx: Context, private val b: Book) {
         val room = bmp("room_bg") ?: return
         val rh = 1000f; val rw = rh * room.width / room.height
         val r = RectF(W / 2f - rw / 2, 270f, W / 2f + rw / 2, 270f + rh)
-        c.drawRect(RectF(r.left, r.top, r.right, r.top + rh * .5f), Paint().apply { color = 0xFF9CC8E6.toInt() })
+        c.drawRect(RectF(r.left + rw * Room.WL, r.top + rh * Room.WT, r.left + rw * Room.WR, r.top + rh * Room.WB), Paint().apply { color = 0xFF9CC8E6.toInt() })
         c.drawBitmap(room, null, r, Paint().apply { isFilterBitmap = true })
         Decors.all.filter { it.id in b.s.items }.sortedBy { if (it.back) 0 else 1 }.forEach { d ->
             val bm = bmp("decor_${d.id}") ?: return@forEach

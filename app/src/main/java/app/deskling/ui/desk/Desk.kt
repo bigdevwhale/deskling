@@ -93,7 +93,7 @@ import java.time.YearMonth
 @Composable
 fun DeskScreen(b: Book, nav: Nav) {
     Column(Modifier.fillMaxSize()) {
-        Tools(nav.tool) { nav.tool = it }
+        Tools(b, nav.tool) { nav.tool = it }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (nav.tool) {
                 0 -> Trays(b, nav)
@@ -105,26 +105,11 @@ fun DeskScreen(b: Book, nav: Nav) {
     }
 }
 
-/** The shelf of tools: each a pixel thing with its name; the chosen one stands forward on a brass plate. */
+/** The tools as quiet tabs under the title. */
 @Composable
-private fun Tools(sel: Int, onSel: (Int) -> Unit) {
-    val tools = listOf(Triple(tr("Лотки", "Trays"), "prop_tray_hot", tr("что важно", "what matters")), Triple(tr("Доска", "Board"), "ic_board", tr("что в работе", "in progress")),
-        Triple(tr("Табель", "Timesheet"), "prop_candle", tr("влезает ли", "does it fit")), Triple(tr("Месяц", "Month"), "ic_calendar", tr("по дням", "by day")))
-    val wood = C.wood; val wood2 = C.wood2
-    Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 8.dp).drawBehind {
-        drawRect(wood, Offset(0f, size.height - 10.dp.toPx()), Size(size.width, 7.dp.toPx()))
-        drawRect(wood2, Offset(0f, size.height - 3.dp.toPx()), Size(size.width, 3.dp.toPx()))
-    }.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        tools.forEachIndexed { i, (name, pic, sub) ->
-            val on = i == sel
-            Column(Modifier.weight(1f).clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)).background(if (on) C.card else Color.Transparent).tap { onSel(i) }.padding(top = 4.dp, bottom = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Pic(pic, if (on) 42.dp else 34.dp, grey = !on, alpha = if (on) 1f else .75f)
-                Text(name, style = T.smallB.copy(color = if (on) C.ink else C.mute, fontFamily = app.deskling.ui.theme.Serif))
-                Text(sub, style = T.tiny.copy(fontSize = 9.sp), maxLines = 1)
-            }
-        }
-    }
+private fun Tools(b: Book, sel: Int, onSel: (Int) -> Unit) {
+    app.deskling.ui.components.Banner("banner_desk", tr("Стол", "Desk"), who = "clockmaker".takeIf { b.posts.first { p -> p.kind.id == it }.hatched }, height = 100.dp)
+    Segments(listOf(tr("Лотки", "Trays"), tr("Доска", "Board"), tr("Табель", "Timesheet"), tr("Месяц", "Month")), sel, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), onSel)
 }
 
 /** Something being dragged across the desk: which task, where the finger is (root coordinates), the places it may land. */
@@ -176,12 +161,9 @@ private fun Trays(b: Book, nav: Nav) {
     val d = remember { Drag() }
     val drop: (Task, Any?) -> Unit = { t, z -> if (z is Tray && (Tray.of(t) != z || t.inbox)) c.write { toTray(t, z); say(tr("В лоток «${z.title}»", "Into «${z.title}»")) } }
     Box(Modifier.fillMaxSize().onGloballyPositioned { d.origin = it.positionInRoot() }) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 10.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF2F5D4A)).drawBehind {
-            drawRoundRect(Color(0xFFD9B26A), Offset(6.dp.toPx(), 6.dp.toPx()), Size(size.width - 12.dp.toPx(), size.height - 12.dp.toPx()), CornerRadius(6.dp.toPx()),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
-        }.padding(12.dp)) {
-            Text(tr("← не срочно · срочно →     зажми листок, чтобы переложить", "← not urgent · urgent →     hold a slip to move it"), style = T.mono.copy(color = Color(0xFFD9C9A0), fontSize = 10.sp),
-                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp), textAlign = TextAlign.Center, maxLines = 1)
+        Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp)) {
+            Text(tr("Зажми листок и перетащи в другой лоток", "Hold a slip and drag it to another tray"), style = T.small,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), textAlign = TextAlign.Center, maxLines = 1)
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TrayBox(b, Tray.MAIN, d, drop, Modifier.weight(1f)) { open = Tray.MAIN }
                 TrayBox(b, Tray.HOT, d, drop, Modifier.weight(1f)) { open = Tray.HOT }
@@ -192,7 +174,7 @@ private fun Trays(b: Book, nav: Nav) {
                 TrayBox(b, Tray.PASS, d, drop, Modifier.weight(1f)) { open = Tray.PASS }
             }
             if (b.inbox.isNotEmpty()) {
-                Text(tr("Входящие – перетащи в лоток:", "The inbox – drag into a tray:"), style = T.handS.copy(color = Color(0xFFF4ECDB)), modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+                Text(tr("Входящие – перетащи в лоток:", "The inbox – drag into a tray:"), style = T.smallB, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     b.inbox.forEach { t -> Paper(t.title, Modifier.dragSource(d, t, drop).tap { nav.push(Screen.TaskEdit(t.id)) }, width = 130.dp) }
                 }
@@ -206,30 +188,31 @@ private fun Trays(b: Book, nav: Nav) {
 /** A small paper slip with a title, a little askew. */
 @Composable
 private fun Paper(title: String, modifier: Modifier = Modifier, width: androidx.compose.ui.unit.Dp? = null, tilt: Float = 0f, hot: Boolean = false) {
-    Text(title, style = T.small.copy(color = Color(0xFF2B2418), fontSize = 12.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
-        modifier = modifier.then(if (width != null) Modifier.size(width = width, height = 28.dp) else Modifier.fillMaxWidth()).rotate(tilt)
-            .clip(RoundedCornerShape(3.dp)).background(Color(0xFFFFFBEF)).border(1.dp, if (hot) C.bad else Color(0xFFD8CBB0), RoundedCornerShape(3.dp)).padding(horizontal = 7.dp, vertical = 5.dp))
+    Text(title, style = T.small.copy(color = C.ink, fontSize = 13.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = modifier.then(if (width != null) Modifier.size(width = width, height = 30.dp) else Modifier.fillMaxWidth())
+            .clip(RoundedCornerShape(4.dp)).background(if (hot) C.bad.copy(alpha = .08f) else C.card2).padding(horizontal = 8.dp, vertical = 6.dp))
 }
 
 @Composable
 private fun TrayBox(b: Book, tray: Tray, d: Drag, drop: (Task, Any?) -> Unit, modifier: Modifier, onClick: () -> Unit) {
     val list = b.tray(tray)
-    val tint = when (tray) { Tray.HOT -> Color(0xFFF08A70); Tray.MAIN -> Color(0xFFF2C66A); Tray.PASS -> Color(0xFF9DB8E8); Tray.BIN -> Color(0xFFCFC3A8) }
+    val tint = when (tray) { Tray.HOT -> C.bad; Tray.MAIN -> C.gold; Tray.PASS -> C.blue; Tray.BIN -> C.mute }
     val hover = d.over() == tray && d.task?.let { Tray.of(it) != tray || it.inbox } == true
-    Column(modifier.fillMaxHeight().dropZone(d, tray).clip(RoundedCornerShape(8.dp)).background(if (hover) Color(0x55FFFFFF) else Color(0x22000000))
-        .border(if (hover) 2.dp else 1.dp, if (hover) tint else Color(0x33FFFFFF), RoundedCornerShape(8.dp)).tap(onClick).padding(8.dp)) {
+    Column(modifier.fillMaxHeight().dropZone(d, tray).card(color = if (hover) tint.copy(alpha = .12f) else null)
+        .border(if (hover) 2.dp else 0.dp, if (hover) tint else Color.Transparent, RoundedCornerShape(6.dp)).tap(onClick)
+        .drawBehind { drawRect(tint, Offset.Zero, Size(size.width, 3.dp.toPx())) }.padding(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Pic(tray.prop, 40.dp)
+            Pic(tray.prop, 34.dp)
             Column(Modifier.padding(start = 6.dp).weight(1f)) {
                 Text(tray.title, style = T.h3.copy(color = tint, fontFamily = app.deskling.ui.theme.Serif))
-                Text(tray.hint.substringAfter("– ").substringAfter("- "), style = T.tiny.copy(color = Color(0xFFD9C9A0), fontSize = 10.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(tray.hint.substringAfter("– ").substringAfter("- "), style = T.tiny, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text("${list.size}", style = T.num.copy(color = Color(0xFFF4ECDB), fontSize = 20.sp))
+            Text("${list.size}", style = T.num.copy(color = C.mute, fontSize = 18.sp))
         }
         Spacer(Modifier.height(4.dp))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             list.forEachIndexed { i, t ->
-                Paper(t.title, Modifier.dragSource(d, t, drop).tap { onClick() }, tilt = if (i % 2 == 0) -.7f else .7f, hot = b.overdue(t))
+                Paper(t.title, Modifier.dragSource(d, t, drop).tap { onClick() }, hot = b.overdue(t))
             }
         }
     }

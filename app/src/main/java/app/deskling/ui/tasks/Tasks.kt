@@ -74,6 +74,8 @@ import app.deskling.ui.components.Icons
 import app.deskling.ui.components.Page
 import app.deskling.ui.components.Popup
 import app.deskling.ui.components.Section
+import app.deskling.ui.components.Segments
+import app.deskling.ui.components.Sheet
 import app.deskling.ui.components.card
 import app.deskling.ui.components.tap
 import app.deskling.ui.theme.C
@@ -90,7 +92,7 @@ private fun shelves(b: Book) = listOf(
     Shelf("any", tr("Без даты", "Anytime"), "secretary", b.anytime),
     Shelf("wait", tr("Жду", "Waiting"), "courier", b.waiting),
     Shelf("shelf", tr("Сукно", "Shelved"), "archivist", b.shelf),
-    Shelf("someday", tr("Когда-то", "Someday"), "archivist", b.someday),
+    Shelf("someday", tr("Когда-нибудь", "Someday"), "archivist", b.someday),
     Shelf("done", tr("Готово", "Done"), "accountant", b.done.sortedByDescending { it.done }.take(200)),
 )
 
@@ -105,21 +107,25 @@ fun TasksScreen(b: Book, nav: Nav) {
     val all = shelves(b)
     val cur = all.firstOrNull { it.id == nav.list } ?: all[0]
     var ctx by rememberSaveable { mutableStateOf("") }
+    var folder by rememberSaveable { mutableStateOf(0L) }
+    var more by remember { mutableStateOf(false) }
+    var pick by remember { mutableStateOf<String?>(null) }
     fun later(t: Task) = c.write { moveTo(t, maxOf(b.today, if (t.day > 0) t.day else b.today) + 1) }
     fun today(t: Task) = c.write { moveTo(t, b.today) }
+    val main = all.take(3)
     Column(Modifier.fillMaxSize()) {
-        Cabinet(all, cur.id) { nav.list = it; ctx = "" }
-        Folders(b, nav)
+        app.deskling.ui.components.Banner("banner_tasks", tr("Дела", "Tasks"), who = "secretary", whoFrame = 3)
+        // four lists in sight, the other four behind «Ещё»
+        val tabs = main.map { it.title + if (it.tasks.isNotEmpty()) " ${it.tasks.size}" else "" } + listOf(if (cur in main) tr("Ещё", "More") else cur.title)
+        Segments(tabs, main.indexOf(cur).let { if (it < 0) 3 else it }, Modifier.padding(horizontal = 8.dp)) { i -> if (i < 3) { nav.list = main[i].id; ctx = "" } else more = true }
+        // two quiet filters: the folder, the context
         val ctxs = cur.tasks.map { it.context }.filter { it.isNotEmpty() }.distinct()
-        if (ctxs.size > 1 || ctx.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            (listOf("") + ctxs).forEach { k ->
-                val on = k == ctx
-                Text(if (k.isEmpty()) tr("все", "all") else "@" + Contexts.title(k), style = T.smallB.copy(color = if (on) C.acc else C.mute),
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) C.accSoft else Color.Transparent).tap { ctx = k }.padding(horizontal = 10.dp, vertical = 4.dp))
-            }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Filter(b.folderById[folder]?.title ?: tr("Все папки", "All folders"), folder != 0L) { pick = "folder" }
+            if (ctxs.isNotEmpty() || ctx.isNotEmpty()) Filter(if (ctx.isEmpty()) tr("Где угодно", "Anywhere") else "@" + Contexts.title(ctx), ctx.isNotEmpty()) { pick = "ctx" }
         }
-        val list = cur.tasks.filter { ctx.isEmpty() || it.context == ctx }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val list = cur.tasks.filter { (ctx.isEmpty() || it.context == ctx) && (folder == 0L || it.folderId == folder) }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 0.dp, bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { Keeper(b, cur) }
             if (cur.id !in setOf("wait", "done", "shelf")) item { QuickAdd(b, cur.id) }
             item { Hint(b, cur.id, list.isEmpty()) }
@@ -150,34 +156,54 @@ fun TasksScreen(b: Book, nav: Nav) {
             }
         }
     }
-}
-
-/** The card catalogue: two rows of four oak drawers with brass label holders; the open one is pulled out a little. */
-@Composable
-private fun Cabinet(all: List<Shelf>, cur: String, onPick: (String) -> Unit) {
-    val wood = C.wood; val wood2 = C.wood2; val brass = Color(0xFFE2C27A); val brassOn = Color(0xFFF6E3B0)
-    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp).clip(RoundedCornerShape(8.dp)).background(wood2).padding(4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        all.chunked(4).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                row.forEach { s ->
-                    val on = s.id == cur
-                    Column(Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(4.dp)).background(if (on) lerp(wood, Color.White, .2f) else wood)
-                        .drawBehind {
-                            drawLine(Color(0x22000000), Offset(0f, size.height * .3f), Offset(size.width, size.height * .34f), 1.dp.toPx())
-                            drawLine(Color(0x22000000), Offset(0f, size.height * .72f), Offset(size.width, size.height * .7f), 1.dp.toPx())
-                            if (on) drawRect(Color(0x44000000), Offset(0f, size.height - 3.dp.toPx()), Size(size.width, 3.dp.toPx()))
-                        }.tap { onPick(s.id) }.padding(horizontal = 4.dp, vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(s.title, style = T.tiny.copy(color = Color(0xFF3A2A18), fontSize = 11.sp, textAlign = TextAlign.Center), maxLines = 1,
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(2.dp)).background(if (on) brassOn else brass).padding(vertical = 2.dp))
-                        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(width = 14.dp, height = 5.dp).clip(RoundedCornerShape(50)).background(Color(0xFF2A1C0E).copy(alpha = .6f)))
-                            if (s.id != "done" && s.tasks.isNotEmpty()) Text(" ${s.tasks.size}", style = T.smallB.copy(color = if (s.id == "inbox") Color(0xFFFFD27A) else Color(0xFFF4ECDB), fontSize = 12.sp))
-                        }
-                    }
+    if (more) Sheet({ more = false }) {
+        Text(tr("Другие списки", "Other lists"), style = T.title)
+        Spacer(Modifier.height(8.dp))
+        all.drop(3).forEach { s ->
+            val m = b.posts.first { it.kind.id == s.keeper }
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (s == cur) C.accSoft else Color.Transparent).tap { nav.list = s.id; ctx = ""; more = false }
+                .padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (m.hatched) Mini(s.keeper, 36.dp) else Pic(eggOf(s.keeper), 30.dp)
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Text(s.title, style = T.bodyB)
+                    Text(when (s.id) { "any" -> tr("без срока, на любой свободный час", "no date, any free hour"); "wait" -> tr("отдано другим, жду ответа", "handed off, waiting"); "shelf" -> tr("отложено до нужного месяца", "put off till a month")
+                        "someday" -> tr("идеи без срока", "ideas with no date"); else -> tr("что уже сделано", "what is done") }, style = T.small)
+                }
+                if (s.id != "done") Text("${s.tasks.size}", style = T.bodyB.copy(color = C.mute))
+            }
+        }
+    }
+    when (pick) {
+        "folder" -> Sheet({ pick = null }) {
+            Text(tr("Папка", "Folder"), style = T.title); Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth().tap { folder = 0; pick = null }.padding(10.dp)) { Text(tr("Все папки", "All folders"), style = T.bodyB) }
+            b.folders.filter { it.closed == 0L }.forEach { f ->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (folder == f.id) C.accSoft else Color.Transparent).tap { folder = f.id; pick = null }.padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Mini(f.species, 30.dp)
+                    Text(f.title, style = T.bodyB, modifier = Modifier.weight(1f).padding(start = 10.dp))
+                    Text(tr("открыть", "open"), style = T.smallB.copy(color = C.acc), modifier = Modifier.tap { pick = null; nav.push(Screen.FolderPage(f.id)) }.padding(6.dp))
+                }
+            }
+            Ghost(tr("+ Новая папка", "+ New folder"), Modifier.fillMaxWidth().padding(top = 8.dp), small = true) { pick = null; nav.push(Screen.FolderEdit()) }
+        }
+        "ctx" -> Sheet({ pick = null }) {
+            Text(tr("Где или как", "Where or how"), style = T.title); Spacer(Modifier.height(8.dp))
+            (listOf("") + cur.tasks.map { it.context }.filter { it.isNotEmpty() }.distinct()).forEach { k ->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (ctx == k) C.accSoft else Color.Transparent).tap { ctx = k; pick = null }.padding(12.dp)) {
+                    Text(if (k.isEmpty()) tr("Где угодно", "Anywhere") else "@" + Contexts.title(k), style = T.bodyB)
                 }
             }
         }
+    }
+}
+
+/** A quiet filter: a word and a little triangle; tinted when it filters something. */
+@Composable
+private fun Filter(text: String, on: Boolean, onClick: () -> Unit) {
+    Row(Modifier.clip(RoundedCornerShape(50)).background(if (on) C.accSoft else C.track).tap(onClick).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = T.smallB.copy(color = if (on) C.acc else C.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(" ▾", style = T.small)
     }
 }
 
@@ -224,7 +250,7 @@ private fun QuickAdd(b: Book, list: String) {
             saveTask(t)
         }
     }
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).border(1.5.dp, C.line, RoundedCornerShape(8.dp)).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Field(text, { text = it }, when (list) { "today" -> tr("+ дело на сегодня", "+ a task for today"); "soon" -> tr("+ на завтра или на дату", "+ for tomorrow or a date")
             "someday" -> tr("+ идея на когда-нибудь", "+ an idea for someday"); else -> tr("+ записать сюда", "+ jot down here") }, Modifier.weight(1f))
         if (text.isNotBlank()) Box(Modifier.size(42.dp).clip(CircleShape).tap { add() }, contentAlignment = Alignment.Center) { Icon(Icons.PLUS, C.acc, 22.dp) }

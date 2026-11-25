@@ -125,10 +125,10 @@ fun Slip(b: Book, t: Task, modifier: Modifier = Modifier, compact: Boolean = fal
             }
         }, onDragCancel = { scope.launch { dx.animateTo(0f) } }) { _, d -> scope.launch { dx.snapTo((dx.value + d).coerceIn(-w * .6f, w * .6f)) } }
     }).alpha(if (gone) .35f else 1f).drawBehind {
-        drawRoundRect(C.frame.copy(alpha = .6f), Offset(0f, 2.dp.toPx()), size, CornerRadius(6.dp.toPx()))
-    }.clip(RoundedCornerShape(6.dp)).background(paper).border(1.dp, C.frame.copy(alpha = .7f), RoundedCornerShape(6.dp)).tap(onClick)
+        drawRoundRect(C.shadow, Offset(0f, 1.5.dp.toPx()), size, CornerRadius(6.dp.toPx()))
+    }.clip(RoundedCornerShape(6.dp)).background(paper).tap(onClick)
         .height(if (compact) 46.dp else 56.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(6.dp).fillMaxHeight().background(tab))
+        Box(Modifier.width(4.dp).fillMaxHeight().background(tab))
         // the box to stamp
         Box(Modifier.padding(start = 8.dp).size(26.dp).tap {
             if (done) { c.write { reopen(t) }; return@tap }

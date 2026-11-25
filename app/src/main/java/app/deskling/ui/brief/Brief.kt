@@ -64,6 +64,14 @@ import app.deskling.ui.theme.T
 import java.time.LocalDate
 import java.time.YearMonth
 
+/** A page's picture: the banner with rounded corners at the top of its content. */
+@Composable
+fun PagePic(art: String) {
+    val img = app.deskling.ui.art.Art.get(LocalContext.current, art) ?: return
+    androidx.compose.foundation.Image(img, null, Modifier.fillMaxWidth().height(96.dp).padding(bottom = 10.dp).clip(RoundedCornerShape(10.dp)),
+        contentScale = androidx.compose.ui.layout.ContentScale.Crop, filterQuality = androidx.compose.ui.graphics.FilterQuality.Low)
+}
+
 /** Who speaks at the top of a step. */
 @Composable
 private fun Says(b: Book, who: String, text: String, frame: Int = 3) {
@@ -93,6 +101,7 @@ fun BriefingPage(b: Book, nav: Nav) {
     val c = LocalContext.current.container
     var step by remember { mutableIntStateOf(if (b.inbox.isEmpty()) 1 else 0) }
     Page(tr("Утренняя летучка", "Morning briefing"), { nav.pop() }) {
+        PagePic("banner_brief")
         Steps(3, step)
         when (step) {
             0 -> Inbox(b, onEnd = { step = 1 })
@@ -225,6 +234,7 @@ fun ReviewPage(b: Book, nav: Nav) {
     var step by remember { mutableIntStateOf(0) }
     val mon = Parse.nextWeekday(b.today, 1)
     Page(tr("Пятничная планёрка", "Friday review"), { nav.pop() }) {
+        PagePic("banner_review")
         Steps(5, step)
         when (step) {
             0 -> {

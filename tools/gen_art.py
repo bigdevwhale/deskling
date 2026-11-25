@@ -76,13 +76,16 @@ SCENE = (
 OTHER = {
     "room": f"""Use your image generation tool to create ONE image. Do nothing else (no file copying).
 
-Image: a background scene for a cozy work-planner app: the inside of a small office set up in the hollow of a huge old oak tree, seen from the front, side-on like a 2D game. Portrait 2:3.
-{SCENE}
-The walls are curved living wood with faint tree rings; a big round window high in the middle (its glass is flat solid pure magenta #FF00FF, the sky will be painted later).
-Left wall: a tall wooden pigeonhole cabinet with little cubbies holding rolled papers and letters. Right wall: shelves with ring binders and folders, a small empty spot on the wall for a clock.
-Middle: a big old wooden writing desk with a green leather top facing us, with an empty wire in-tray, an inkwell, a few papers; a wooden chair behind it.
-Bottom: a warm plank floor with a round woven rug in front of the desk.
-IMPORTANT: no animals, no creatures, no people, no text, no numbers. Keep clear free spots for creatures: on the rug in front of the desk (centre, the largest), standing on the desk top left end, on the floor by the pigeonhole cabinet (left), on the floor by the shelves (right), on the top shelf, and on the window sill. Nothing alive in the picture.""",
+Image: a background scene for a cozy work-planner app: a small old-fashioned city chancery office on an upper floor, seen straight from the front, side-on like a 2D game. Portrait 2:3.
+Style: detailed 16-bit pixel art like a modern cozy indie game, crisp pixels, clean dark outline, 3-4 tone shading ramps. COOL calm palette: sage-green and pale mint painted plaster walls
+with a darker green wainscoting panel along the bottom third, cream ceiling with a simple moulding, dark walnut furniture, brass details, a black-and-cream checkerboard tile floor. NOT a wooden attic, NO round window, NO tree, NO rug.
+Top half: one tall RECTANGULAR window in the upper middle with a white painted frame divided into many small square panes (a 4 x 4 grid of panes); every pane's glass is flat solid pure magenta #FF00FF (the sky will be painted later);
+a plain wall clock with a pendulum on the wall left of the window (no numbers); a framed certificate with a red seal on the right of the window (no text).
+Left side: a tall oak card-catalogue cabinet with many small drawers with brass label holders. Right side: a coat stand and a glass-fronted bookcase with ledgers.
+Lower middle: a long wide counter-like office desk with a dark green leather top, a brass desk bell, a pen stand, an inkwell and a neat stack of papers, a swivel chair behind it.
+Front: the checkerboard floor, open and empty.
+IMPORTANT: no animals, no creatures, no people, no text, no numbers, no letters. Keep clear free spots for creatures: on the floor in front of the desk (centre, the largest), standing on the desk top at its left end,
+on the floor by the card catalogue (left), on the floor by the bookcase (right), on the deep window sill (left and right halves), on top of the card catalogue, and at the front edge of the floor left and right.""",
     "eggs": objects("a sprite sheet of 12 decorated eggs for a cozy office app, each egg decorated only by its painted pattern.", 4, 3, [
         "an egg with blue lined-paper pattern", "an egg with a pattern of tiny envelopes", "an egg with red rubber-stamp circles",
         "an egg with silver paperclip pattern", "an egg with dark ink splashes", "an egg with ruler stripes and marks",
@@ -109,6 +112,32 @@ IMPORTANT: no animals, no creatures, no people, no text, no numbers. Keep clear 
         "a vintage typewriter", "a wooden tube radio", "a cozy green leather armchair", "a little potted cactus with a flower",
         "a small bookcase full of books", "a round wall clock with a pendulum (no numbers)", "a framed painting of a forest landscape", "a string of warm fairy lights (horizontal)"]),
 }
+
+
+BANNER = (
+    "Style: detailed 16-bit pixel art like a modern cozy indie game, crisp pixels, clean dark outline, 3-4 tone shading ramps. Calm cool palette of an old city chancery: "
+    "sage-green plaster walls, dark walnut wood, brass, cream paper, a few accents of stamp-red and ink-blue. Soft light, uncluttered, a few clear objects, generous empty wall space. "
+    "Wide landscape picture: keep everything important inside a horizontal band in the middle of the image (the top and bottom fifths may be plain wall or floor, they will be cropped). "
+    "NO animals, NO creatures, NO people, NO text, NO letters, NO numbers anywhere."
+)
+
+
+def banner(desc):
+    return f"""Use your image generation tool to create ONE image. Do nothing else (no file copying).
+
+Image: a wide header banner for a page of a cozy work-planner app: {desc}
+{BANNER}"""
+
+
+BANNERS = {
+    "banner_tasks": banner("a long oak card-catalogue cabinet seen from the front with many small drawers and brass label holders, one drawer pulled out showing neat index cards with coloured tabs, a brass desk lamp on top."),
+    "banner_desk": banner("a dark green leather desk top seen from the front: four wire letter trays with paper, a small cork board with pinned notes, a lit candle in a brass holder and a tear-off desk calendar."),
+    "banner_staff": banner("a sage-green wall with a row of six empty brass coat hooks with little blank name plaques above them, a small framed staff roster board without writing, a potted plant."),
+    "banner_brief": banner("an early morning office: a copper coffee pot and two cups on a tray, a brass desk bell, a folded newspaper without text, a tall window with a pale pink sunrise over city roofs."),
+    "banner_review": banner("a Friday evening office: an open ledger book with columns, a wooden abacus, a stack of finished folders tied with string, a window with an orange sunset over city roofs."),
+    "banner_shop": banner("a cosy little furniture shop window for an office: wooden shelves with a green banker's lamp, a globe, a typewriter, a potted ficus and a samovar, a striped awning edge at the top."),
+}
+OTHER.update(BANNERS)
 
 
 def image_of(output):

@@ -138,8 +138,32 @@ def main():
     grid("stamps", 4, 4, [str(i) for i in range(16)], "stamp_", 200, want)
     grid("props", 4, 4, PROPS, "prop_", 280, want)
     grid("eggs", 4, 3, [str(i) for i in range(12)], "egg_", 200, want)
+    # page banners: the middle band of each picture at 3:1, 1080 wide
+    for f in sorted(SHEETS.glob("banner_*.png")):
+        if want and f.stem not in want:
+            continue
+        im = Image.open(f).convert("RGB")
+        w, h = im.size; bh = round(w / 3)
+        top = min(h - bh, max(0, int(h * .58) - bh // 2))   # the things sit a little below the middle
+        im.crop((0, top, w, top + bh)).resize((1080, 360), Image.LANCZOS).save(OUT / f"{f.stem}.webp", "WEBP", quality=88, method=6)
+        print(f.stem)
     if (SHEETS / "room.png").exists() and (not want or "room" in want):
         g = key(Image.open(SHEETS / "room.png"))
+        # the checkerboard floor is loud: soften it towards warm grey so the staff stand out
+        a = np.array(g).astype(float)
+        y0 = int(a.shape[0] * .565)
+        floor = a[y0:, :, :3]
+        sat = floor.max(axis=2) - floor.min(axis=2)
+        tile = sat < 38                        # the black and cream tiles, not the brown desk or the brass
+        H, W = a.shape[:2]
+        yy, xx = np.mgrid[y0:H, 0:W]
+        tile &= ~((xx > W * .185) & (xx < W * .815) & (yy < H * .695))   # the desk and the chair stay as drawn
+        tile = tile[..., None]
+        a[y0:, :, :3] = np.where(tile, floor * .45 + np.array([196, 188, 172]) * .55, floor)
+        # the window panes: see-through wherever they are pure magenta
+        dm = dist(a.astype(np.uint8))
+        a[..., 3] = np.where(dm < 90, 0, a[..., 3])
+        g = Image.fromarray(a.astype(np.uint8))
         g = g.resize((1024, round(1024 * g.height / g.width)), Image.LANCZOS)
         g.save(OUT / "room_bg.webp", "WEBP", quality=88, method=6)
         print("room")

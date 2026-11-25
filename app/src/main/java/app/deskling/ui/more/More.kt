@@ -82,6 +82,7 @@ fun ShopPage(b: Book, nav: Nav) {
     Page(tr("Лавка", "Shop"), { nav.pop() }, action = {
         Row(Modifier.padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) { Pic("ic_clip", 26.dp); Text(fmt(b.clips), style = T.numS) }
     }) {
+        app.deskling.ui.brief.PagePic("banner_shop")
         val shown = if (trying != null) b.s.copy(items = b.s.items + trying!!) else b.s
         Office(Book(b.tasks, b.folders, shown, b.today, b.nowMin.coerceIn(10 * 60, 16 * 60)), Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(12.dp)))
         Text(tr("${Level.title(b.level)}, уровень ${b.level}", "${Level.title(b.level)}, level ${b.level}"), style = T.small, modifier = Modifier.padding(top = 6.dp, bottom = 10.dp))

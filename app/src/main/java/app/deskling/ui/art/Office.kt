@@ -20,7 +20,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -41,14 +42,14 @@ import kotlin.math.sin
 data class Spot(val x: Float, val y: Float, val size: Float, val flip: Boolean = false)
 
 object Room {
-    /** The rug (the Secretary's), the desk top, by the pigeonholes, by the shelves, the window sill twice, the top shelf, the rug's front edge twice. */
+    /** Before the desk (the Secretary's), the desk top, by the card catalogue, by the bookcase, the window sill twice, on top of the catalogue, the front of the floor twice. */
     val spots = listOf(
-        Spot(.50f, .905f, .34f), Spot(.30f, .552f, .15f), Spot(.13f, .79f, .2f), Spot(.87f, .79f, .2f, flip = true),
-        Spot(.40f, .37f, .13f), Spot(.60f, .37f, .13f, flip = true), Spot(.885f, .327f, .11f, flip = true),
-        Spot(.24f, .99f, .19f), Spot(.76f, .99f, .19f, flip = true),
+        Spot(.50f, .885f, .34f), Spot(.27f, .548f, .14f), Spot(.12f, .70f, .2f), Spot(.88f, .70f, .2f, flip = true),
+        Spot(.42f, .372f, .12f), Spot(.58f, .372f, .12f, flip = true), Spot(.12f, .307f, .12f),
+        Spot(.21f, .985f, .19f), Spot(.79f, .985f, .19f, flip = true),
     )
-    /** The window's middle (x of the width, y of the height) and radius (of the width), for the sky. */
-    const val WX = .5f; const val WY = .213f; const val WR = .222f
+    /** The window: left, top, right, bottom as fractions of the room's width and height. */
+    const val WL = .358f; const val WT = .102f; const val WR = .641f; const val WB = .343f
 
     fun sky(min: Int): List<Color> = when (min / 60) {
         in 5..7 -> listOf(Color(0xFFF6B98A), Color(0xFFF9DDB1))
@@ -80,31 +81,33 @@ fun Office(b: Book, modifier: Modifier = Modifier, onMember: (Member) -> Unit = 
         val x0 = (maxWidth.value - w) / 2; val y0 = (maxHeight.value - h) / 2
         Box(Modifier.offset(x0.dp, y0.dp).size(w.dp, h.dp)) {
             Canvas(Modifier.fillMaxSize().clipToBounds()) {
-                val win = androidx.compose.ui.graphics.Path().apply {
-                    addOval(androidx.compose.ui.geometry.Rect(Offset(size.width * Room.WX, size.height * Room.WY), size.width * Room.WR))
-                }
-                clipPath(win) {
-                    val sky = Room.sky(b.nowMin)
-                    drawRect(Brush.verticalGradient(sky, size.height * (Room.WY - .14f), size.height * (Room.WY + .14f)))
+                val wl = size.width * Room.WL; val wt = size.height * Room.WT; val wr = size.width * Room.WR; val wb = size.height * Room.WB
+                clipRect(wl, wt, wr, wb) {
+                    drawRect(Brush.verticalGradient(Room.sky(b.nowMin), wt, wb))
                     if (dark) {
                         val r = Rand(11)
                         repeat(30) {
-                            val sx = size.width * (Room.WX - Room.WR) + r.next() * size.width * Room.WR * 2
-                            val sy = size.height * Room.WY - size.width * Room.WR + r.next() * size.width * Room.WR * 2; val ph = r.next()
+                            val sx = wl + r.next() * (wr - wl); val sy = wt + r.next() * (wb - wt) * .7f; val ph = r.next()
                             val a = if (still) .8f else (.4f + .6f * ((sin((t + ph) * 6.283f) + 1) / 2))
                             drawCircle(Color.White.copy(alpha = a), 1.4f * density, Offset(sx, sy))
                         }
-                        drawCircle(Color(0xFFF4EBC8), size.width * .045f, Offset(size.width * (Room.WX + .08f), size.height * (Room.WY - .035f)))
+                        drawCircle(Color(0xFFF4EBC8), size.width * .035f, Offset(wl + (wr - wl) * .72f, wt + (wb - wt) * .22f))
                     } else {
-                        // oak leaves and a cloud drifting past
-                        val span = size.width * Room.WR * 2.8f
-                        val cx = size.width * Room.WX - span / 2 + (if (still) .45f else t) * span
-                        val cy = size.height * (Room.WY - .03f)
-                        drawCircle(Color.White.copy(alpha = .85f), size.width * .055f, Offset(cx, cy))
-                        drawCircle(Color.White.copy(alpha = .85f), size.width * .045f, Offset(cx + size.width * .055f, cy + size.height * .01f))
-                        drawCircle(Color.White.copy(alpha = .85f), size.width * .04f, Offset(cx - size.width * .05f, cy + size.height * .015f))
-                        val leaf = Color(0xFF6E8F3E)
-                        listOf(.36f to .07f, .58f to .1f, .66f to .04f).forEach { (lx, ly) -> drawCircle(leaf, size.width * .03f, Offset(size.width * lx, size.height * (Room.WY - Room.WR * .55f + ly * .3f))) }
+                        val span = (wr - wl) * 1.6f
+                        val cx = wl - span * .3f + (if (still) .55f else t) * span; val cy = wt + (wb - wt) * .25f
+                        drawCircle(Color.White.copy(alpha = .85f), size.width * .045f, Offset(cx, cy))
+                        drawCircle(Color.White.copy(alpha = .85f), size.width * .035f, Offset(cx + size.width * .045f, cy + size.height * .008f))
+                        drawCircle(Color.White.copy(alpha = .85f), size.width * .03f, Offset(cx - size.width * .04f, cy + size.height * .01f))
+                    }
+                    // the town across the street: roofs, chimneys and, at night, lit windows
+                    val roof = if (dark) Color(0xFF232742) else Color(0xFF8FA3B8)
+                    val rr = Rand(4); var x = wl
+                    while (x < wr) {
+                        val bw = (wr - wl) * (.14f + rr.next() * .12f); val bh = (wb - wt) * (.18f + rr.next() * .2f)
+                        drawRect(roof, Offset(x, wb - bh), Size(bw, bh))
+                        if (rr.next() > .5f) drawRect(roof, Offset(x + bw * .6f, wb - bh - (wb - wt) * .05f), Size(bw * .12f, (wb - wt) * .05f))
+                        if (dark) repeat(2) { k -> if (rr.next() > .4f) drawRect(Color(0xFFFFD27A), Offset(x + bw * (.25f + k * .35f), wb - bh * .6f), Size(bw * .12f, bh * .14f)) }
+                        x += bw + (wr - wl) * .01f
                     }
                 }
                 if (room != null) drawImage(room, IntOffset.Zero, IntSize(room.width, room.height), IntOffset.Zero, IntSize(size.width.roundToInt(), size.height.roundToInt()), filterQuality = FilterQuality.Low)
@@ -114,12 +117,12 @@ fun Office(b: Book, modifier: Modifier = Modifier, onMember: (Member) -> Unit = 
             Decors.all.filter { it.id in b.s.items }.sortedBy { if (it.back) 0 else 1 }.forEach { d -> Thing("decor_${d.id}", w, h, d.x, d.y, d.w) }
             // the work on the desk
             val pile = b.overdueList.size
-            if (pile > 0) Thing(if (pile >= 4) "prop_stack_l" else "prop_stack_s", w, h, .44f, .556f, if (pile >= 4) .1f else .09f, Modifier.tap(onPile))
-            b.tripNear?.let { Thing("prop_suitcase", w, h, .795f, .735f, .11f) }
-            if (b.frog?.open == true) Thing("ic_frog", w, h, .555f, .552f, .055f)
+            if (pile > 0) Thing(if (pile >= 4) "prop_stack_l" else "prop_stack_s", w, h, .40f, .55f, if (pile >= 4) .1f else .09f, Modifier.tap(onPile))
+            b.tripNear?.let { Thing("prop_suitcase", w, h, .74f, .72f, .11f) }
+            if (b.frog?.open == true) Thing("ic_frog", w, h, .345f, .548f, .05f)
             // the eggs of staff still to come, on top of the pigeonholes
             b.posts.filter { !it.hatched }.forEachIndexed { i, m ->
-                Thing(eggOf(m.kind.id), w, h, .04f + i * .042f, .262f, .038f, Modifier.tap { onEgg(m) })
+                Thing(eggOf(m.kind.id), w, h, .845f + i * .03f, .272f, .03f, Modifier.tap { onEgg(m) })
             }
             // the staff, back to front
             b.onStage.take(Room.spots.size).mapIndexed { i, m -> i to m }.sortedBy { Room.spots[it.first].y }.forEach { (i, m) ->

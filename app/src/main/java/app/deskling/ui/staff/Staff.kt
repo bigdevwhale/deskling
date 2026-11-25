@@ -75,7 +75,7 @@ import java.time.LocalDate
 fun StaffScreen(b: Book, nav: Nav) {
     var tab by rememberSaveable { mutableStateOf(0) }
     Column(Modifier.fillMaxSize()) {
-        Text(tr("Штат", "Staff"), style = T.title, modifier = Modifier.padding(start = 18.dp, top = 10.dp))
+        app.deskling.ui.components.Banner("banner_staff", tr("Штат", "Staff"), who = "accountant".takeIf { b.posts.first { p -> p.kind.id == it }.hatched })
         Segments(listOf(tr("Сотрудники", "People"), tr("Печати", "Stamps"), tr("Отчёт", "Report")), tab, Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) { tab = it }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
             when (tab) {
