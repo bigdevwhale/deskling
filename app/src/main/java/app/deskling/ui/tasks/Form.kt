@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -35,6 +36,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import app.deskling.ui.components.ruled
+import app.deskling.domain.dayOf
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -281,84 +293,106 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
 
     androidx.activity.compose.BackHandler { back() }
     Column(Modifier.fillMaxSize().background(C.bg).tap {}.statusBarsPadding().navigationBarsPadding().imePadding()) {
+        val folder = b.folderById[t.folderId]
+        val tint = folder?.let { Color(0xFF000000 or it.color) } ?: C.acc
+        val press = remember { Animatable(0f) }
+        val scope = rememberCoroutineScope()
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            // the header: the folder's colour, the clerk at work, the task's marks
-            val folder = b.folderById[t.folderId]
-            val tint = folder?.let { Color(0xFF000000 or it.color) } ?: C.acc
-            Box(Modifier.fillMaxWidth().height(150.dp).background(Brush.verticalGradient(listOf(tint.copy(alpha = .28f), tint.copy(alpha = .08f))))) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(44.dp).clip(CircleShape).tap { back() }, contentAlignment = Alignment.Center) { Icon(Icons.BACK, C.ink, 22.dp) }
-                    Spacer(Modifier.weight(1f))
-                    if (old != null) Box(Modifier.size(44.dp).clip(CircleShape).tap { del = true }, contentAlignment = Alignment.Center) { Icon(Icons.TRASH, C.mute, 20.dp) }
-                }
-                Creature(clerkOf(b, t), if (!t.open) 4 else if (b.overdue(t)) 1 else 3, 128.dp, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp))
-                Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 12.dp, end = 150.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(folder?.let { "${it.name} · ${it.title}" } ?: tr("Секретарь · без папки", "Secretary · no folder"), style = T.smallB.copy(color = C.ink.copy(alpha = .7f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (old == null) Badge(tr("новое дело", "new task"), C.acc)
-                        if (!t.open) Badge(tr("исполнено", "done"), C.stamp)
-                        if (t.frog == b.today && t.open) Badge(tr("🐸 трудное дело дня", "🐸 hardest task"), C.ok)
-                        if (b.overdue(t)) Badge(tr("просрочено", "overdue"), C.bad)
-                        if (t.open && !t.trip && (t.urgent || t.important)) Badge(Tray.of(t).title.lowercase(), if (t.urgent) C.bad else C.gold)
-                        if (t.trip) Badge(tr("командировка", "business trip"), C.blue)
-                        if (t.waitFor.isNotBlank()) Badge(tr("жду ответа", "waiting"), C.blue)
-                    }
-                }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(44.dp).clip(CircleShape).tap { back() }, contentAlignment = Alignment.Center) { Icon(Icons.BACK, C.ink, 22.dp) }
+                Text(if (old == null) tr("Новое дело", "New task") else dayTitle(b, dayOf(t.created)).let { tr("записано ", "written ") + it.lowercase() }, style = T.small, modifier = Modifier.weight(1f))
+                if (old != null) Box(Modifier.size(44.dp).clip(CircleShape).tap { del = true }, contentAlignment = Alignment.Center) { Icon(Icons.TRASH, C.mute, 20.dp) }
             }
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                Field(t.title, { t = t.copy(title = it) }, tr("Что сделать", "What to do"), Modifier.fillMaxWidth().padding(top = 10.dp), style = T.h2, single = false, autoFocus = old == null && t.title.isEmpty())
-                Field(t.note, { t = t.copy(note = it) }, tr("Заметка, телефон, ссылка…", "A note, a phone number, a link…"), Modifier.fillMaxWidth().padding(top = 6.dp), single = false)
-                // the four main things as tiles
-                Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Tile(tr("Когда", "When"), Modifier.weight(1f), { sheet = "when" }) { CalPage(b, t) }
-                    Tile(tr("Папка", "Folder"), Modifier.weight(1f), { sheet = "folder" }) {
-                        Mini(clerkOf(b, t), 52.dp)
-                        Text(folder?.title ?: tr("без папки", "none"), style = T.smallB, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // the card on the desk, its folder's tab on top, the clerk looking over its edge
+            Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
+                Column(Modifier.padding(top = 78.dp)) {
+                    // the tab
+                    Row(Modifier.padding(start = 14.dp).clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)).background(tint).tap { sheet = "folder" }
+                        .padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(folder?.title ?: tr("Без папки", "No folder"), style = T.smallB.copy(color = Color.White), maxLines = 1)
+                        Text("  ▾", style = T.tiny.copy(color = Color.White))
                     }
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!t.trip) Tile(tr("Лоток", "Tray"), Modifier.weight(1f), { sheet = "tray" }) {
-                        Pic(Tray.of(t).prop, 48.dp)
-                        Text(Tray.of(t).title, style = T.smallB.copy(color = when (Tray.of(t)) { Tray.HOT -> C.bad; Tray.MAIN -> C.gold; Tray.PASS -> C.blue; else -> C.ink }))
-                    }
-                    Tile(tr("Займёт", "Takes"), Modifier.weight(1f), { sheet = "est" }) {
-                        Pic("prop_hourglass", 48.dp, grey = t.estimate == 0)
-                        Text(if (t.estimate > 0) "≈ " + minsShort(t.estimate) else tr("не знаю", "not sure"), style = T.smallB)
-                    }
-                }
-                // the rest as short lines
-                Column(Modifier.fillMaxWidth().padding(top = 10.dp).card()) {
-                    Line("phone", tr("Где / как", "Where / how"), if (t.context.isNotEmpty()) "@" + Contexts.title(t.context) else tr("неважно", "anywhere")) { sheet = "ctx" }
-                    Line("envelope", tr("Жду ответа", "Waiting for"), t.waitFor.ifBlank { "—" }) { sheet = "wait" }
-                    if (t.day > 0) {
-                        Line("bell", tr("Напомнить", "Remind"), remindText(b, t, c)) { sheet = "remind" }
-                        Line("scroll", tr("Повтор", "Repeat"), repeatName(t.repeat)) { sheet = "repeat" }
-                    }
-                    Line("clip", if (t.trip) tr("В дорогу", "To pack") else tr("Пункты", "Checklist"),
-                        if (items.isEmpty()) tr("добавить", "add") else "${items.count { it.second }} / ${items.size}", last = true) { sheet = "items" }
-                }
-                // the checklist right here, to tick without opening anything
-                if (items.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                    items.forEachIndexed { i, (txt, on) ->
-                        Row(Modifier.fillMaxWidth().tap { items[i] = txt to !on }.padding(vertical = 5.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(22.dp).clip(CircleShape).then(if (on) Modifier.background(C.stamp) else Modifier.border(1.5.dp, C.ink.copy(alpha = .3f), CircleShape)), contentAlignment = Alignment.Center) {
-                                if (on) Icon(Icons.CHECK, Color.White, 14.dp)
+                    Box {
+                        Column(Modifier.fillMaxWidth().drawBehind { drawRoundRect(C.shadow, Offset(0f, 3.dp.toPx()), size, CornerRadius(10.dp.toPx())) }
+                            .clip(RoundedCornerShape(10.dp)).background(C.card).drawBehind { drawRect(tint, Offset.Zero, Size(size.width, 4.dp.toPx())) }.padding(18.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (t.frog == b.today && t.open) Badge(tr("🐸 трудное дело дня", "🐸 hardest task"), C.ok)
+                                if (b.overdue(t)) Badge(tr("просрочено", "overdue"), C.bad)
+                                if (t.trip) Badge(tr("командировка", "business trip"), C.blue)
                             }
-                            Text(txt, style = T.body.copy(color = if (on) C.mute else C.ink), modifier = Modifier.padding(start = 10.dp))
+                            Plain(t.title, { t = t.copy(title = it) }, tr("Что сделать?", "What to do?"), T.title.copy(fontFamily = app.deskling.ui.theme.Serif, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                                Modifier.fillMaxWidth().padding(top = 6.dp), autoFocus = old == null && t.title.isEmpty())
+                            // the note, by hand, on ruled lines
+                            Plain(t.note, { t = t.copy(note = it) }, tr("заметка от руки: телефон, адрес, мысль…", "a note by hand: a phone, an address, a thought…"), T.hand.copy(color = C.blue),
+                                Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 56.dp).ruled(28.dp, (-4).dp))
+                            Spacer(Modifier.height(12.dp))
+                            // the stickers: what is set, then the blanks to add
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Sticker("ic_calendar", whenText(b, t), t.day > 0 || t.deadline > 0 || t.shelf > 0 || t.someday, C.stamp) { sheet = "when" }
+                                if (!t.trip) Sticker(Tray.of(t).prop, Tray.of(t).title, t.urgent || t.important, when (Tray.of(t)) { Tray.HOT -> C.bad; Tray.MAIN -> C.gold; Tray.PASS -> C.blue; else -> C.mute }) { sheet = "tray" }
+                                Sticker("ic_hourglass", if (t.estimate > 0) "≈ " + minsShort(t.estimate) else tr("сколько?", "how long?"), t.estimate > 0, C.acc) { sheet = "est" }
+                                if (t.context.isNotEmpty()) Sticker(contextIcon(t.context) ?: "ic_phone", "@" + Contexts.title(t.context), true, C.acc) { sheet = "ctx" }
+                                if (t.waitFor.isNotBlank()) Sticker("ic_envelope", tr("жду: ", "waiting: ") + t.waitFor, true, C.blue) { sheet = "wait" }
+                                if (t.day > 0 && t.remind > 0) Sticker("ic_bell", remindText(b, t, c), true, C.gold) { sheet = "remind" }
+                                if (t.repeat.isNotEmpty()) Sticker("ic_scroll", repeatName(t.repeat), true, C.acc) { sheet = "repeat" }
+                            }
+                            // what can be added, quietly
+                            val blanks = buildList {
+                                if (t.context.isEmpty()) add("ctx" to tr("где", "where"))
+                                if (t.waitFor.isBlank()) add("wait" to tr("жду ответа", "waiting"))
+                                if (t.day > 0 && t.remind == 0L) add("remind" to tr("напомнить", "remind"))
+                                if (t.day > 0 && t.repeat.isEmpty()) add("repeat" to tr("повтор", "repeat"))
+                                if (items.isEmpty()) add("items" to if (t.trip) tr("что взять", "to pack") else tr("пункты", "checklist"))
+                            }
+                            if (blanks.isNotEmpty()) FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                blanks.forEach { (k, s) -> Text("+ $s", style = T.smallB.copy(color = C.mute), modifier = Modifier.tap { sheet = k }.padding(vertical = 4.dp)) }
+                            }
+                            // the checklist right on the card
+                            if (items.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                                Text(if (t.trip) tr("Взять с собой", "To pack") else tr("Пункты", "Checklist"), style = T.smallB.copy(color = C.mute), modifier = Modifier.tap { sheet = "items" })
+                                items.forEachIndexed { i, (txt, on) ->
+                                    Row(Modifier.fillMaxWidth().tap { items[i] = txt to !on }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.size(22.dp).clip(CircleShape).then(if (on) Modifier.background(C.stamp) else Modifier.border(1.5.dp, C.ink.copy(alpha = .3f), CircleShape)), contentAlignment = Alignment.Center) {
+                                            if (on) Icon(Icons.CHECK, Color.White, 14.dp)
+                                        }
+                                        Text(txt, style = T.body.copy(color = if (on) C.mute else C.ink), modifier = Modifier.padding(start = 10.dp))
+                                    }
+                                }
+                                Text(tr("+ ещё пункт", "+ another item"), style = T.smallB.copy(color = C.mute), modifier = Modifier.tap { sheet = "items" }.padding(vertical = 4.dp))
+                            }
+                        }
+                        // the red impression «ИСПОЛНЕНО» on a done card (or while being stamped)
+                        val p = if (!t.open) 1f else press.value
+                        if (p > 0f) Column(Modifier.align(Alignment.Center).rotate(-12f).scale(1.8f - .8f * p).alpha(p * .9f)
+                            .border(3.dp, C.stamp, RoundedCornerShape(6.dp)).padding(3.dp).border(1.dp, C.stamp, RoundedCornerShape(4.dp)).padding(horizontal = 14.dp, vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(tr("ИСПОЛНЕНО", "DONE"), style = T.h2.copy(color = C.stamp, letterSpacing = androidx.compose.ui.unit.TextUnit(3f, androidx.compose.ui.unit.TextUnitType.Sp)))
+                            Text(fmtDayShort(if (t.doneDay > 0) t.doneDay else b.today), style = T.smallB.copy(color = C.stamp))
                         }
                     }
                 }
-                Spacer(Modifier.height(12.dp))
+                // the clerk, looking over the card's edge
+                Creature(clerkOf(b, t), if (!t.open || press.value > .3f) 4 else if (b.overdue(t)) 1 else 3, 112.dp, Modifier.align(Alignment.TopEnd).padding(end = 6.dp, top = 2.dp))
             }
+            Spacer(Modifier.height(16.dp))
         }
-        // the stamps at the bottom
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        // the stamp at the bottom
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (old == null) Btn(tr("Записать", "Save"), Modifier.fillMaxWidth(), enabled = t.title.isNotBlank()) { val r = result(); c.write { saveTask(r) }; nav.pop() }
-            else if (t.open) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Btn(tr("Исполнено", "Done"), Modifier, color = C.stamp) { val r = result(); c.write { saveTask(r); complete(r); say(tr("Исполнено: ", "Done: ") + r.title) }; nav.pop() }
-                Ghost(if (old.frog == b.today) tr("Не трудное", "Not the hardest") else tr("🐸 Трудное", "🐸 Hardest"), Modifier.weight(1f)) {
-                    val r = result(); c.write { saveTask(r); setFrog(if (old.frog == b.today) null else r.copy(id = old.id)) }; nav.pop()
+            else if (t.open) {
+                Row(Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(14.dp)).background(C.stamp).tap {
+                    scope.launch {
+                        press.animateTo(1f, androidx.compose.animation.core.tween(280))
+                        val r = result(); c.write { saveTask(r); complete(r); say(tr("Исполнено: ", "Done: ") + r.title) }
+                        kotlinx.coroutines.delay(650); nav.pop()
+                    }
+                }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    Pic("prop_stamper", 40.dp)
+                    Text(tr("Исполнено", "Done"), style = T.btn.copy(color = Color.White), modifier = Modifier.padding(start = 8.dp))
                 }
+                Box(Modifier.padding(start = 10.dp).size(56.dp).clip(RoundedCornerShape(14.dp)).background(if (old.frog == b.today) C.okSoft else C.card).tap {
+                    val r = result(); c.write { saveTask(r); setFrog(if (old.frog == b.today) null else r.copy(id = old.id)); say(if (old.frog == b.today) tr("Больше не трудное дело дня", "No longer the hardest task") else tr("Трудное дело дня – начни с него", "The hardest task – start with it")) }
+                }, contentAlignment = Alignment.Center) { Pic("ic_frog", 34.dp, grey = old.frog != b.today) }
             } else Ghost(tr("Вернуть в работу", "Reopen"), Modifier.fillMaxWidth()) { c.write { reopen(t) }; nav.pop() }
         }
     }
@@ -500,6 +534,28 @@ private fun remindText(b: Book, t: Task, c: app.deskling.AppContainer): String {
         at -> if (t.time >= 0) tr("в ${hm(t.time)}", "at ${hm(t.time)}") else tr("утром", "in the morning")
         at - 900_000L -> tr("за 15 минут", "15 min before"); at - 3_600_000L -> tr("за час", "an hour before")
         else -> tr("накануне", "the day before")
+    }
+}
+
+/** Text written straight onto the card: no box, just a hint until something is written. */
+@Composable
+private fun Plain(value: String, onChange: (String) -> Unit, hint: String, style: androidx.compose.ui.text.TextStyle, modifier: Modifier, autoFocus: Boolean = false) {
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    if (autoFocus) androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); runCatching { focus.requestFocus() } }
+    Box(modifier) {
+        if (value.isEmpty()) Text(hint, style = style.copy(color = C.mute.copy(alpha = .7f)))
+        androidx.compose.foundation.text.BasicTextField(value, onChange, Modifier.fillMaxWidth().focusRequester(focus), textStyle = style,
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(C.acc))
+    }
+}
+
+/** A sticker on the card: a pixel thing and a word on a tint of its colour; faint when nothing is set. */
+@Composable
+private fun Sticker(icon: String, text: String, on: Boolean, color: Color, onClick: () -> Unit) {
+    Row(Modifier.clip(RoundedCornerShape(10.dp)).background(if (on) color.copy(alpha = .12f) else C.card2).tap(onClick).padding(start = 6.dp, end = 10.dp, top = 5.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Pic(icon, 24.dp, grey = !on)
+        Text(text, style = T.smallB.copy(color = if (on) C.ink else C.mute), modifier = Modifier.padding(start = 5.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
