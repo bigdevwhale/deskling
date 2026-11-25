@@ -57,6 +57,8 @@ import app.deskling.domain.minsShort
 import app.deskling.domain.monthName
 import app.deskling.domain.tr
 import app.deskling.ui.art.Pic
+import androidx.compose.foundation.shape.CircleShape
+import app.deskling.ui.art.Mini
 import app.deskling.ui.components.tap
 import app.deskling.ui.theme.C
 import app.deskling.ui.theme.T
@@ -83,9 +85,16 @@ fun meta(b: Book, t: Task, showDay: Boolean = true): String = buildList {
     if (t.items.isNotEmpty()) add("☑ ${t.items.count { it.second }}/${t.items.size}")
 }.joinToString(" · ")
 
+/** The pixel thing for a context: the phone for calls, an envelope for the computer, the suitcase for errands, the desk for the office. */
+fun contextIcon(ctx: String): String? = when (ctx) { "calls" -> "ic_phone"; "computer" -> "ic_envelope"; "errands" -> "ic_suitcase"; "office" -> "ic_desk"; else -> null }
+
+/** The clerk who minds a task: its folder's, or the Secretary for loose ones. */
+fun clerkOf(b: Book, t: Task): String = b.folderOf(t)?.species ?: "secretary"
+
 /**
- * A task as a paper slip: the folder's coloured tab on the left, the title, the typed line, and a little box to stamp it done.
- * Stamping plays the red «ИСПОЛНЕНО» and then files the slip away.
+ * A task as a slip with its clerk: the creature of its folder (the Secretary for loose ones) sits on the left on a spot of the folder's colour,
+ * the title, a line of little things (time, where, how long, by when), and a round mark on the right – tap it to stamp the task done;
+ * the clerk cheers. Swipe right also stamps it, left moves it on.
  */
 @Composable
 fun Slip(b: Book, t: Task, modifier: Modifier = Modifier, compact: Boolean = false, showDay: Boolean = true, swipe: Boolean = true,
@@ -96,21 +105,19 @@ fun Slip(b: Book, t: Task, modifier: Modifier = Modifier, compact: Boolean = fal
     var gone by remember(t.id) { mutableStateOf(false) }
     val done = !t.open
     val overdue = b.overdue(t)
-    val tab = folderColor(b, t)
-    val paper = if (done) C.card2 else C.card
-    // a swipe: to the right stamps it done, to the left moves it on (tomorrow, by default)
+    val tint = b.folderOf(t)?.let { Color(0xFF000000 or it.color) } ?: C.mute
     val dx = remember(t.id) { Animatable(0f) }
     var w by remember { mutableStateOf(1f) }
     fun stampIt() = scope.launch {
         stamp.animateTo(1f, tween(260)); gone = true
-        delay(420)
+        delay(520)
         c.complete(t)
         c.say(tr("Исполнено: ", "Done: ") + t.title)
     }
     val leftAction = onLeft ?: { c.write { moveTo(t, b.today + 1); say(tr("На завтра: ", "Tomorrow: ") + t.title) } }
     val canSwipe = swipe && !done
     Box(modifier.fillMaxWidth().onSizeChanged { w = it.width.toFloat() }, contentAlignment = Alignment.Center) {
-    if (canSwipe && dx.value != 0f) Row(Modifier.matchParentSize().clip(RoundedCornerShape(6.dp)).background(if (dx.value > 0) C.okSoft else C.blue.copy(alpha = .15f)).padding(horizontal = 16.dp),
+    if (canSwipe && dx.value != 0f) Row(Modifier.matchParentSize().clip(RoundedCornerShape(12.dp)).background(if (dx.value > 0) C.okSoft else C.blue.copy(alpha = .15f)).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (dx.value > 0) Arrangement.Start else Arrangement.End) {
         Text(if (dx.value > 0) tr("✓ исполнено", "✓ done") else "$left →", style = T.bodyB.copy(color = if (dx.value > 0) C.ok else C.blue))
     }
@@ -124,40 +131,96 @@ fun Slip(b: Book, t: Task, modifier: Modifier = Modifier, compact: Boolean = fal
                 }
             }
         }, onDragCancel = { scope.launch { dx.animateTo(0f) } }) { _, d -> scope.launch { dx.snapTo((dx.value + d).coerceIn(-w * .6f, w * .6f)) } }
-    }).alpha(if (gone) .35f else 1f).drawBehind {
-        drawRoundRect(C.shadow, Offset(0f, 1.5.dp.toPx()), size, CornerRadius(6.dp.toPx()))
-    }.clip(RoundedCornerShape(6.dp)).background(paper).tap(onClick)
-        .height(if (compact) 46.dp else 56.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(4.dp).fillMaxHeight().background(tab))
-        // the box to stamp
-        Box(Modifier.padding(start = 8.dp).size(26.dp).tap {
-            if (done) { c.write { reopen(t) }; return@tap }
-            stampIt()
-        }, contentAlignment = Alignment.Center) {
-            val ink = C.ink.copy(alpha = .55f); val red = C.stamp
-            Canvas(Modifier.size(20.dp)) {
-                drawRoundRect(ink, Offset.Zero, size, CornerRadius(3.dp.toPx()), style = Stroke(1.6.dp.toPx()))
-                if (done || stamp.value > .5f) {
-                    drawLine(red, Offset(size.width * .2f, size.height * .55f), Offset(size.width * .45f, size.height * .8f), 2.6.dp.toPx())
-                    drawLine(red, Offset(size.width * .45f, size.height * .8f), Offset(size.width * .9f, size.height * .15f), 2.6.dp.toPx())
-                }
-            }
+    }).alpha(if (gone) .45f else 1f).drawBehind {
+        drawRoundRect(C.shadow, Offset(0f, 1.5.dp.toPx()), size, CornerRadius(12.dp.toPx()))
+    }.clip(RoundedCornerShape(12.dp)).background(if (done) C.card2 else C.card).tap(onClick)
+        .padding(start = 6.dp, end = 8.dp, top = if (compact) 5.dp else 7.dp, bottom = if (compact) 5.dp else 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        // the clerk on a spot of the folder's colour
+        val sz = if (compact) 38.dp else 46.dp
+        Box(Modifier.size(sz).clip(CircleShape).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) {
+            Mini(clerkOf(b, t), sz * .92f, frame = if (stamp.value > .3f || done) 4 else if (overdue) 1 else 2)
+            if (t.frog == b.today && t.open) Pic("ic_frog", sz * .42f, Modifier.align(Alignment.BottomEnd))
+            if (t.trip) Pic("ic_suitcase", sz * .42f, Modifier.align(Alignment.BottomEnd))
         }
-        Column(Modifier.weight(1f).padding(start = 8.dp, end = 6.dp)) {
+        Column(Modifier.weight(1f).padding(start = 10.dp, end = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (t.frog == b.today) { Pic("ic_frog", 16.dp); Spacer(Modifier.width(4.dp)) }
-                if (t.trip) { Pic("ic_suitcase", 16.dp); Spacer(Modifier.width(4.dp)) }
+                if (t.open && (t.urgent || t.important)) { Box(Modifier.size(7.dp).clip(CircleShape).background(if (t.urgent) C.bad else C.gold)); Spacer(Modifier.width(5.dp)) }
                 Text(t.title, style = T.bodyB.copy(fontSize = if (compact) 14.sp else 15.sp, textDecoration = if (done) TextDecoration.LineThrough else null,
                     color = if (done) C.mute else C.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            val m = meta(b, t, showDay)
-            if (m.isNotEmpty()) Text(m, style = T.mono.copy(fontSize = 11.sp, color = if (overdue) C.bad else C.mute), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Things(b, t, showDay, overdue)
         }
-        // urgency marks in the corner
-        if (t.open && (t.urgent || t.important)) Text(if (t.urgent && t.important) "!!" else "!", style = T.bodyB.copy(color = if (t.urgent) C.bad else C.gold), modifier = Modifier.padding(end = 10.dp))
+        // the round mark to stamp
+        Box(Modifier.size(34.dp).clip(CircleShape).tap { if (done) c.write { reopen(t) } else stampIt() }, contentAlignment = Alignment.Center) {
+            val ring = C.ink.copy(alpha = .3f); val red = C.stamp
+            Canvas(Modifier.size(24.dp)) {
+                if (done || stamp.value > .4f) {
+                    drawCircle(red)
+                    drawLine(Color.White, Offset(size.width * .28f, size.height * .52f), Offset(size.width * .45f, size.height * .7f), 2.4.dp.toPx())
+                    drawLine(Color.White, Offset(size.width * .45f, size.height * .7f), Offset(size.width * .75f, size.height * .32f), 2.4.dp.toPx())
+                } else drawCircle(ring, style = Stroke(1.8.dp.toPx()))
+            }
+        }
     }
-    // the red stamp across the slip
     if (stamp.value > 0f) Text(tr("ИСПОЛНЕНО", "DONE"), style = T.h3.copy(color = C.stamp, letterSpacing = 3.sp),
         modifier = Modifier.rotate(-6f).scale(1.6f - .6f * stamp.value).alpha(stamp.value).border(2.dp, C.stamp, RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 1.dp))
+    }
+}
+
+/** The little things under a title: the time, an icon for where, how long, by when, for whom, how far the checklist got. */
+@Composable
+private fun Things(b: Book, t: Task, showDay: Boolean, overdue: Boolean) {
+    val mute = C.mute
+    Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (overdue) Text(tr("просрочено", "overdue"), style = T.tiny.copy(color = Color.White), modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(C.bad).padding(horizontal = 5.dp, vertical = 1.dp))
+        if (t.trip && t.until > t.day) Text("${fmtDayShort(t.day)}–${fmtDayShort(t.until)}", style = T.smallB.copy(color = mute))
+        else if (showDay && t.day > 0 && t.day != b.today && !overdue) Text(when (t.day - b.today) { 1L -> tr("завтра", "tomorrow"); else -> fmtDayShort(t.day) }, style = T.smallB.copy(color = mute))
+        if (t.time >= 0) Text(hm(t.time), style = T.smallB.copy(color = C.ink))
+        contextIcon(t.context)?.let { Pic(it, 16.dp) } ?: if (t.context.isNotEmpty()) Text("@" + Contexts.title(t.context), style = T.small) else Unit
+        if (t.estimate > 0) Text("≈" + minsShort(t.estimate), style = T.small)
+        if (t.deadline > 0 && !overdue) Text(tr("до ", "by ") + if (t.deadline == b.today) tr("сегодня", "today") else fmtDayShort(t.deadline), style = T.small.copy(color = if (t.deadline - b.today <= 1) C.bad else mute))
+        if (t.waitFor.isNotBlank()) Text(tr("ждём: ", "waiting: ") + t.waitFor, style = T.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (t.shelf > b.today) Text(tr("до ", "till ") + monthName(LocalDate.ofEpochDay(t.shelf).monthValue), style = T.small)
+        if (t.items.isNotEmpty()) Text("☑ ${t.items.count { it.second }}/${t.items.size}", style = T.small)
+        if (t.repeat.isNotEmpty()) Text("↻", style = T.small)
+    }
+}
+
+
+/** The day as a row of dots, one per task of today: stamped red when done. */
+@Composable
+fun DayDots(b: Book, modifier: Modifier = Modifier) {
+    val done = b.doneToday.size; val total = done + b.todayList.size
+    if (total == 0) return
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        repeat(minOf(total, 12)) { i ->
+            Box(Modifier.size(10.dp).clip(CircleShape).then(if (i < done) Modifier.background(C.stamp) else Modifier.border(1.5.dp, C.ink.copy(alpha = .25f), CircleShape)))
+        }
+        if (total > 12) Text("+${total - 12}", style = T.tiny)
+        Text("  $done/$total", style = T.smallB.copy(color = C.mute))
+    }
+}
+
+/**
+ * The task to do now, large: its clerk at work on a spot of the folder's colour, the title, the little things, and the stamp button.
+ */
+@Composable
+fun NowCard(b: Book, t: Task, onOpen: () -> Unit) {
+    val c = LocalContext.current.container
+    val tint = b.folderOf(t)?.let { Color(0xFF000000 or it.color) } ?: C.acc
+    Row(Modifier.fillMaxWidth().drawBehind { drawRoundRect(C.shadow, Offset(0f, 2.dp.toPx()), size, CornerRadius(14.dp.toPx())) }
+        .clip(RoundedCornerShape(14.dp)).background(C.card).tap(onOpen), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(width = 96.dp, height = 104.dp).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) {
+            app.deskling.ui.art.Creature(clerkOf(b, t), 3, 92.dp)
+            if (t.frog == b.today) Pic("ic_frog", 30.dp, Modifier.align(Alignment.TopStart).padding(4.dp))
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Text(if (t.frog == b.today) tr("Лягушка – съешь первой", "The frog – eat it first") else if (b.overdue(t)) tr("Хвост со вчера", "Left from before") else tr("Сейчас", "Now"),
+                style = T.handS.copy(color = if (b.overdue(t)) C.bad else C.mute))
+            Text(t.title, style = T.h3, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Things(b, t, showDay = false, overdue = false)
+            Text(tr("Исполнено", "Done"), style = T.smallB.copy(color = Color.White), modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(50)).background(C.stamp)
+                .tap { c.write { complete(t); say(tr("Исполнено: ", "Done: ") + t.title) } }.padding(horizontal = 14.dp, vertical = 6.dp))
+        }
     }
 }

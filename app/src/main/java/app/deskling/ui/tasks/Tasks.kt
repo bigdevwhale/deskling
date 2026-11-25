@@ -131,10 +131,14 @@ fun TasksScreen(b: Book, nav: Nav) {
             item { Hint(b, cur.id, list.isEmpty()) }
             when (cur.id) {
                 "today" -> {
+                    item { DayDots(b, Modifier.padding(start = 2.dp, bottom = 2.dp)) }
                     val (late, now) = list.partition { b.overdue(it) }
                     if (late.isNotEmpty()) { item { Head(tr("Хвосты", "Overdue"), C.bad) }; items(late, key = { it.id }) { t -> Slip(b, t, onLeft = { later(t) }) { nav.push(Screen.TaskEdit(t.id)) } } }
-                    if (late.isNotEmpty() && now.isNotEmpty()) item { Head(tr("На сегодня", "For today")) }
-                    items(now, key = { it.id }) { t -> Slip(b, t, showDay = false) { nav.push(Screen.TaskEdit(t.id)) } }
+                    val (timed, loose) = now.partition { it.time >= 0 }
+                    if (timed.isNotEmpty()) item { Head(tr("По часам", "By the clock")) }
+                    items(timed.sortedBy { it.time }, key = { it.id }) { t -> Hour(t.time, b.nowMin) { Slip(b, t, showDay = false) { nav.push(Screen.TaskEdit(t.id)) } } }
+                    if (loose.isNotEmpty()) item { Head(tr("В течение дня", "During the day")) }
+                    items(loose, key = { it.id }) { t -> Slip(b, t, showDay = false) { nav.push(Screen.TaskEdit(t.id)) } }
                     if (b.doneToday.isNotEmpty()) {
                         item { Head(tr("Сделано сегодня · ${b.doneToday.size}", "Done today · ${b.doneToday.size}")) }
                         items(b.doneToday.sortedByDescending { it.done }, key = { "d${it.id}" }) { t -> Slip(b, t, compact = true) { nav.push(Screen.TaskEdit(t.id)) } }
@@ -417,3 +421,19 @@ fun FolderEditPage(id: Long, b: Book, nav: Nav) {
     }
 }
 
+
+
+/** A line of the timetable: the hour on the left, a rail with a bead (filled once the hour has passed), the slip. */
+@Composable
+private fun Hour(min: Int, now: Int, content: @Composable () -> Unit) {
+    val past = min <= now
+    val rail = C.line; val bead = if (past) C.stamp else C.acc
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(app.deskling.domain.hm(min), style = T.smallB.copy(color = if (past) C.mute else C.ink), modifier = Modifier.width(44.dp))
+        Box(Modifier.width(14.dp).height(60.dp).drawBehind {
+            drawLine(rail, Offset(size.width / 2, 0f), Offset(size.width / 2, size.height), 2.dp.toPx())
+            drawCircle(bead, 5.dp.toPx(), Offset(size.width / 2, size.height / 2))
+        })
+        Box(Modifier.weight(1f).padding(start = 6.dp)) { content() }
+    }
+}

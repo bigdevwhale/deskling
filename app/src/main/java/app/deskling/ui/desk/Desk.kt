@@ -198,7 +198,7 @@ private fun TrayBox(b: Book, tray: Tray, d: Drag, drop: (Task, Any?) -> Unit, mo
     val list = b.tray(tray)
     val tint = when (tray) { Tray.HOT -> C.bad; Tray.MAIN -> C.gold; Tray.PASS -> C.blue; Tray.BIN -> C.mute }
     val hover = d.over() == tray && d.task?.let { Tray.of(it) != tray || it.inbox } == true
-    Column(modifier.fillMaxHeight().dropZone(d, tray).card(color = if (hover) tint.copy(alpha = .12f) else null)
+    Column(modifier.fillMaxHeight().dropZone(d, tray).card(color = tint.copy(alpha = if (hover) .2f else .07f))
         .border(if (hover) 2.dp else 0.dp, if (hover) tint else Color.Transparent, RoundedCornerShape(6.dp)).tap(onClick)
         .drawBehind { drawRect(tint, Offset.Zero, Size(size.width, 3.dp.toPx())) }.padding(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -212,7 +212,11 @@ private fun TrayBox(b: Book, tray: Tray, d: Drag, drop: (Task, Any?) -> Unit, mo
         Spacer(Modifier.height(4.dp))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             list.forEachIndexed { i, t ->
-                Paper(t.title, Modifier.dragSource(d, t, drop).tap { onClick() }, hot = b.overdue(t))
+                Row(Modifier.fillMaxWidth().dragSource(d, t, drop).clip(RoundedCornerShape(8.dp)).background(if (b.overdue(t)) C.bad.copy(alpha = .1f) else C.card).tap { onClick() }
+                    .padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    app.deskling.ui.art.Mini(app.deskling.ui.tasks.clerkOf(b, t), 28.dp)
+                    Text(t.title, style = T.small.copy(color = C.ink, fontSize = 13.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
+                }
             }
         }
     }
@@ -301,7 +305,11 @@ private fun Card(b: Book, t: Task, col: Int, modifier: Modifier, onOpen: () -> U
     val tab = folderColor(b, t)
     Column(modifier.fillMaxWidth().rotate(((t.id % 5) - 2) * .6f).drawBehind { drawRoundRect(Color(0x33000000), Offset(2f, 3f), size, CornerRadius(3f)) }
         .clip(RoundedCornerShape(3.dp)).background(if (col == 2) Color(0xFFEFE8D8) else Color(0xFFFFFBEF)).tap(onOpen)) {
-        Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(8.dp).clip(CircleShape).background(pin)) }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            app.deskling.ui.art.Mini(app.deskling.ui.tasks.clerkOf(b, t), 26.dp)
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.size(8.dp).clip(CircleShape).background(pin))
+        }
         Text(t.title, style = T.small.copy(color = Color(0xFF2B2418), fontSize = 12.sp, lineHeight = 15.sp), maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(listOfNotNull(if (t.day > 0) fmtDayShort(t.day) else null, if (t.estimate > 0) minsShort(t.estimate) else null).joinToString(" · "),

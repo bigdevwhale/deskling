@@ -60,6 +60,8 @@ import app.deskling.ui.components.Icons
 import app.deskling.ui.components.card
 import app.deskling.ui.components.tap
 import app.deskling.ui.tasks.Slip
+import app.deskling.ui.tasks.DayDots
+import app.deskling.ui.tasks.NowCard
 import app.deskling.ui.theme.C
 import app.deskling.ui.theme.T
 
@@ -141,13 +143,20 @@ private fun Pad(b: Book, nav: Nav) {
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
         Row(Modifier.fillMaxWidth().tap { nav.tab = 1; nav.list = "today" }, verticalAlignment = Alignment.CenterVertically) {
             Text(tr("Сегодня", "Today"), style = T.h3)
-            Text(if (list.isEmpty()) "" else "  " + count(list.size, "дело", "дела", "дел", "task", "tasks"), style = T.small, modifier = Modifier.weight(1f))
+            DayDots(b, Modifier.weight(1f).padding(start = 10.dp))
             if (sh.planned > 0) Text(if (sh.fits) tr("влезает", "fits") else tr("не влезает", "won't fit"), style = T.smallB.copy(color = if (sh.fits) C.ok else C.bad), modifier = Modifier.padding(end = 10.dp))
             Btn(tr("+ Записать", "+ Jot down"), color = C.stamp, small = true) { nav.capture = "" }
         }
         Spacer(Modifier.height(6.dp))
         if (list.isEmpty()) Text(tr("Пусто. Нажми красную кнопку и запиши дело.", "Empty. Tap the red button to jot a task down."), style = T.small, modifier = Modifier.padding(vertical = 8.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { list.take(2).forEach { t -> Slip(b, t, compact = true) { nav.push(Screen.TaskEdit(t.id)) } } }
+        list.firstOrNull()?.let { t -> NowCard(b, t) { nav.push(Screen.TaskEdit(t.id)) } }
+        list.getOrNull(1)?.let { t ->
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp).tap { nav.tab = 1; nav.list = "today" }, verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Потом: ", "Then: "), style = T.small)
+                Text(t.title + if (t.time >= 0) " · " + app.deskling.domain.hm(t.time) else "", style = T.smallB, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (list.size > 2) Text(tr("и ещё ${list.size - 2} ›", "and ${list.size - 2} more ›"), style = T.small)
+            }
+        }
         Spacer(Modifier.height(10.dp))
     }
 }
