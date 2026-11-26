@@ -1,5 +1,7 @@
 package app.deskling.ui.brief
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -10,16 +12,21 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,295 +34,466 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.deskling.container
 import app.deskling.data.Task
 import app.deskling.domain.Book
 import app.deskling.domain.Parse
 import app.deskling.domain.Say
-import app.deskling.domain.count
-import app.deskling.domain.minsShort
+import app.deskling.domain.dayShort
 import app.deskling.domain.fmtDayShort
+import app.deskling.domain.minsShort
 import app.deskling.domain.monthShort
 import app.deskling.domain.tr
 import app.deskling.ui.Nav
 import app.deskling.ui.Screen
+import app.deskling.ui.art.Art
 import app.deskling.ui.art.Creature
 import app.deskling.ui.art.Mini
 import app.deskling.ui.art.Pic
 import app.deskling.ui.art.eggOf
 import app.deskling.ui.components.Btn
 import app.deskling.ui.components.Field
-import app.deskling.ui.components.Ghost
 import app.deskling.ui.components.Page
 import app.deskling.ui.components.Popup
-import app.deskling.ui.components.card
 import app.deskling.ui.components.tap
+import app.deskling.ui.tasks.Choice
+import app.deskling.ui.tasks.Choices
 import app.deskling.ui.tasks.DatePick
 import app.deskling.ui.tasks.Pill
-import app.deskling.ui.tasks.Slip
-import app.deskling.ui.tasks.dayTitle
-import app.deskling.ui.tasks.meta
+import app.deskling.ui.tasks.Things
+import app.deskling.ui.tasks.clerkOf
 import app.deskling.ui.theme.C
+import app.deskling.ui.theme.Serif
 import app.deskling.ui.theme.T
+import app.deskling.ui.time.hrs
 import java.time.LocalDate
 import java.time.YearMonth
 
-/** A page's picture: the banner with rounded corners at the top of its content. */
+/** A page's picture: the banner with rounded corners at the top of its content (still used by a few pages). */
 @Composable
 fun PagePic(art: String) {
-    val img = app.deskling.ui.art.Art.get(LocalContext.current, art) ?: return
+    val img = Art.get(LocalContext.current, art) ?: return
     androidx.compose.foundation.Image(img, null, Modifier.fillMaxWidth().height(96.dp).padding(bottom = 10.dp).clip(RoundedCornerShape(10.dp)),
         contentScale = androidx.compose.ui.layout.ContentScale.Crop, filterQuality = androidx.compose.ui.graphics.FilterQuality.Low)
 }
 
-/** Who speaks at the top of a step. */
+// ---------------- the pieces both meetings are made of ----------------
+
+/** Who speaks: the member of staff, and what they say in a speech bubble. */
 @Composable
 private fun Says(b: Book, who: String, text: String, frame: Int = 3) {
     val m = b.posts.first { it.kind.id == who }
-    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
-        if (m.hatched || who == "secretary") Creature(who, frame, 84.dp, shiny = m.shiny) else Pic(eggOf(who), 50.dp)
-        Text(Say.g(text), style = T.hand, modifier = Modifier.weight(1f).padding(start = 8.dp, bottom = 10.dp))
+    val card = C.card; val shadow = C.shadow
+    Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalAlignment = Alignment.Bottom) {
+        if (m.hatched || who == "secretary") Creature(who, frame, 92.dp, shiny = m.shiny) else Pic(eggOf(who), 56.dp)
+        Column(Modifier.weight(1f).padding(start = 8.dp, bottom = 22.dp).drawBehind {
+            drawRoundRect(shadow, Offset(0f, 2.dp.toPx()), size, CornerRadius(18.dp.toPx()))
+            drawRoundRect(card, Offset.Zero, size, CornerRadius(18.dp.toPx()))
+            drawPath(Path().apply { moveTo(0f, size.height - 26.dp.toPx()); lineTo(-10.dp.toPx(), size.height - 6.dp.toPx()); lineTo(16.dp.toPx(), size.height - 12.dp.toPx()); close() }, card)
+        }.padding(horizontal = 14.dp, vertical = 11.dp)) {
+            Text(Say.g(text), style = T.hand.copy(fontSize = 20.sp, lineHeight = 23.sp))
+        }
     }
 }
 
+/** «Шаг 2 из 4 · План на сегодня» and a bar of the steps. */
 @Composable
-private fun Steps(n: Int, cur: Int) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        repeat(n) { Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(50)).background(if (it <= cur) C.acc else C.track)) }
+private fun StepHead(n: Int, cur: Int, title: String) {
+    Text(tr("ШАГ ${cur + 1} ИЗ $n · ", "STEP ${cur + 1} OF $n · ") + title.uppercase(), style = T.sec, modifier = Modifier.padding(bottom = 6.dp))
+    Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        repeat(n) { Box(Modifier.weight(1f).height(5.dp).clip(RoundedCornerShape(50)).background(if (it <= cur) C.acc else C.track)) }
+    }
+}
+
+/** A task as a big sheet of paper: its folder's colour on top, the folder, the title large, the little things. Slides in when it changes. */
+@Composable
+private fun Paper(b: Book, t: Task) {
+    val f = b.folderOf(t)
+    val tint = f?.let { Color(0xFF000000 or it.color) } ?: C.acc
+    val a = remember(t.id) { Animatable(0f) }
+    LaunchedEffect(t.id) { a.animateTo(1f, tween(260)) }
+    val shadow = C.shadow
+    Column(Modifier.fillMaxWidth().graphicsLayer { translationX = (1 - a.value) * 80.dp.toPx(); alpha = a.value; rotationZ = -.6f }
+        .drawBehind { drawRoundRect(shadow, Offset(0f, 3.dp.toPx()), size, CornerRadius(18.dp.toPx())) }
+        .clip(RoundedCornerShape(18.dp)).background(C.card).drawBehind { drawRect(tint, Offset.Zero, Size(size.width, 6.dp.toPx())) }
+        .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Mini(clerkOf(b, t), 26.dp)
+            Text(f?.title ?: tr("Без папки", "No folder"), style = T.smallB.copy(color = tint), modifier = Modifier.padding(start = 6.dp))
+        }
+        Text(t.title, style = T.title.copy(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 27.sp), maxLines = 3, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp))
+        Box(Modifier.padding(top = 4.dp)) { Things(b, t, showDay = true, overdue = b.overdue(t)) }
+    }
+}
+
+/** What can be done with the task on the table: a picture, two words, a hint. */
+private class Act(val icon: String, val title: String, val sub: String?, val color: Color? = null, val go: () -> Unit)
+
+/**
+ * One task at a time: the sheet on the table, how many are left, and the choices as big tiles. A choice deals with the task
+ * and the next one slides in. [extra] goes between the sheet and the choices.
+ */
+@Composable
+private fun Sorter(b: Book, list: List<Task>, acts: (Task) -> List<Act>, empty: @Composable () -> Unit, extra: @Composable (Task) -> Unit = {}) {
+    var handled by remember { mutableStateOf(setOf<Long>()) }
+    val total = remember { list.size }
+    val left = list.filter { it.id !in handled }
+    val cur = left.firstOrNull()
+    if (cur == null) { empty(); return }
+    Text(tr("Осталось: ${left.size} из ${maxOf(total, left.size)}", "Left: ${left.size} of ${maxOf(total, left.size)}"), style = T.smallB.copy(color = C.mute), modifier = Modifier.padding(bottom = 8.dp))
+    key(cur.id) { Paper(b, cur) }
+    extra(cur)
+    Spacer(Modifier.height(14.dp))
+    Choices(acts(cur).map { a -> { m: Modifier -> Choice(a.icon, a.title, a.sub, false, m, a.color ?: C.acc) { a.go(); handled = handled + cur.id } } })
+}
+
+/** The end of a meeting: the member of staff glad, what came of it, the reward, one button. */
+@Composable
+private fun Finale(who: String, title: String, lines: List<String>, reward: String?, button: String, onDone: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Creature(who, 4, 150.dp)
+        Text(title, style = T.h2.copy(fontSize = 24.sp), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+        Column(Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(18.dp)).background(C.card).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            lines.forEach { Text("•  $it", style = T.body) }
+        }
+        if (reward != null) Row(Modifier.padding(top = 14.dp).clip(RoundedCornerShape(50)).background(C.goldSoft).padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Pic("ic_clip", 22.dp); Text(" $reward", style = T.bodyB.copy(color = C.gold))
+        }
+        Spacer(Modifier.height(20.dp))
+        Btn(button, Modifier.fillMaxWidth(), onClick = onDone)
+    }
+}
+
+/** A number large with its word under it. */
+@Composable
+private fun Stat(value: String, label: String, pic: String, modifier: Modifier) {
+    Column(modifier.clip(RoundedCornerShape(18.dp)).background(C.card).padding(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Pic(pic, 30.dp)
+            Spacer(Modifier.weight(1f))
+            Text(value, style = T.num.copy(fontSize = 24.sp))
+        }
+        Text(label, style = T.small.copy(color = C.ink), modifier = Modifier.padding(top = 6.dp), maxLines = 2)
+    }
+}
+
+/** Tasks as tiles with their clerks, to pick from (the hardest of the day, what matters next week). */
+@Composable
+private fun PickTiles(b: Book, list: List<Task>, isOn: (Task) -> Boolean, mark: String, onTap: (Task) -> Unit) {
+    list.chunked(2).forEach { row ->
+        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { t ->
+                val on = isOn(t)
+                val tint = b.folderOf(t)?.let { Color(0xFF000000 or it.color) } ?: C.acc
+                Box(Modifier.weight(1f)) {
+                    Column(Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(16.dp)).background(if (on) C.okSoft else C.card)
+                        .border(if (on) 2.dp else 0.dp, if (on) C.ok else Color.Transparent, RoundedCornerShape(16.dp)).tap { onTap(t) }.padding(10.dp)) {
+                        Box(Modifier.size(40.dp).clip(CircleShape).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) { Mini(clerkOf(b, t), 38.dp) }
+                        Text(t.title, style = T.smallB, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                    }
+                    if (on) Pic(mark, 34.dp, Modifier.align(Alignment.TopEnd).padding(6.dp))
+                }
+            }
+            if (row.size == 1) Spacer(Modifier.weight(1f))
+        }
     }
 }
 
 // ---------------- the morning briefing ----------------
 
 /**
- * «Летучка»: the morning with the Secretary. First the inbox one slip at a time (a day, a tray, a folder, how long – or away with it);
- * then today against the free hours; then the frog. Each step can be skipped.
+ * «Летучка»: the morning with the Secretary, in four short steps. The inbox one sheet at a time; today against the free hours
+ * (a bar of the day, and what to move off it); the hardest task of the day; and the end with what the day looks like now.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BriefingPage(b: Book, nav: Nav) {
     val c = LocalContext.current.container
     var step by remember { mutableIntStateOf(if (b.inbox.isEmpty()) 1 else 0) }
+    val titles = listOf(tr("Входящие", "Inbox"), tr("План на сегодня", "Today's plan"), tr("Трудное дело", "The hard one"), tr("Готово", "Done"))
     Page(tr("Утренняя летучка", "Morning briefing"), { nav.pop() }) {
-        PagePic("banner_brief")
-        Steps(3, step)
+        StepHead(4, step, titles[step])
         when (step) {
             0 -> Inbox(b, onEnd = { step = 1 })
-            1 -> {
-                val sh = b.sheet(b.today)
-                val cap = if (sh.left >= 0) sh.left else sh.free
-                Says(b, "clockmaker", if (b.todayList.isEmpty()) tr("На сегодня ничего. Свободно ${minsShort(cap)}.", "Nothing for today. ${minsShort(cap)} free.")
-                    else if (sh.planned > cap) tr("План ${minsShort(sh.planned)}, а свободно ${minsShort(cap)}. Что-то придётся перенести.", "${minsShort(sh.planned)} planned but only ${minsShort(cap)} free. Something has to move.")
-                    else tr("План ${minsShort(sh.planned)} из ${minsShort(cap)} свободных. Влезает.", "${minsShort(sh.planned)} planned of ${minsShort(cap)} free. It fits."), if (sh.planned > cap) 3 else 4)
-                b.todayList.forEach { t ->
-                    Column(Modifier.padding(bottom = 8.dp)) {
-                        Slip(b, t) { nav.push(Screen.TaskEdit(t.id)) }
-                        if (!b.hot(t)) Row(Modifier.padding(top = 4.dp, start = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Pill(tr("на завтра", "tomorrow"), false, icon = "ic_calendar") { c.write { moveTo(t, b.today + 1) } }
-                            Pill(tr("без даты", "no date"), false, icon = "ic_tray") { c.write { saveTask(t.copy(day = 0, time = -1)) } }
-                        }
-                    }
-                }
-                val moves = b.unload(b.today)
-                if (moves.isNotEmpty()) Ghost(tr("Перенести лишнее (${moves.size})", "Move the extra (${moves.size})"), Modifier.fillMaxWidth()) { c.write { unload(moves) } }
-                Spacer(Modifier.height(12.dp))
-                Btn(tr("Дальше: трудное дело", "Next: the hardest task"), Modifier.fillMaxWidth()) { step = 2 }
+            1 -> Plan(b, nav, onNext = { step = 2 })
+            2 -> {
+                Says(b, "secretary", tr("Какое дело сегодня самое трудное или неприятное? С него и начнём – дальше будет легче.", "Which task today is the hardest? We start with it – the rest gets easier."))
+                if (b.todayList.isEmpty()) Text(tr("На сегодня нет дел – трудных тоже.", "No tasks today – no hard ones either."), style = T.body.copy(color = C.mute))
+                PickTiles(b, b.todayList.take(8), { it.frog == b.today }, "ic_frog") { t -> c.write { setFrog(if (t.frog == b.today) null else t) } }
+                Spacer(Modifier.height(10.dp))
+                Btn(tr("Дальше", "Next"), Modifier.fillMaxWidth()) { step = 3 }
             }
             else -> {
-                Says(b, "secretary", tr("Какое дело сегодня самое трудное или неприятное? Начни с него – дальше будет легче.", "Which task today is the hardest? Start with it – the rest gets easier."))
-                val list = b.todayList
-                if (list.isEmpty()) Text(tr("На сегодня нет дел – трудных тоже.", "No tasks today – no hard ones either."), style = T.small)
-                list.forEach { t ->
-                    val on = t.frog == b.today
-                    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).card(color = if (on) C.okSoft else C.card).tap { c.write { setFrog(if (on) null else t) } }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Pic("ic_frog", 30.dp, grey = !on)
-                        Text(t.title, style = T.bodyB, modifier = Modifier.padding(start = 8.dp).weight(1f))
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                Btn(tr("Летучка окончена", "Briefing over"), Modifier.fillMaxWidth()) {
-                    c.write { val first = b.today !in b.s.briefs; briefed(); if (first) say(tr("+3 скрепки за летучку", "+3 paperclips for the briefing")) }
-                    nav.pop()
-                }
+                val first = remember { b.today !in b.s.briefs }
+                LaunchedEffect(Unit) { c.briefed() }
+                val sh = b.sheet(b.today)
+                Finale("secretary", tr("Летучка окончена!", "Briefing over!"), listOfNotNull(
+                    tr("На сегодня: ${b.todayList.size} · примерно ${minsShort(sh.planned)}", "Today: ${b.todayList.size} · about ${minsShort(sh.planned)}"),
+                    b.frog?.takeIf { it.open }?.let { tr("Начинаем с «${it.title}»", "We start with «${it.title}»") },
+                    if (sh.fits) tr("День влезает в свободные часы", "The day fits the free hours") else tr("День плотный – береги силы", "A full day – pace yourself"),
+                    b.inbox.size.takeIf { it > 0 }?.let { tr("Во входящих осталось $it", "$it still in the inbox") },
+                ), if (first) tr("+3 скрепки", "+3 paperclips") else null, tr("К делам", "To work")) { nav.pop(); nav.tab = 0 }
             }
         }
     }
 }
 
-/** The inbox, one slip at a time. */
+/** The inbox, one sheet at a time: where it goes, and whose it is. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Inbox(b: Book, onEnd: () -> Unit) {
     val c = LocalContext.current.container
-    val list = b.inbox
-    var t by remember(list.firstOrNull()?.id) { mutableStateOf(list.firstOrNull()) }
-    var pick by remember { mutableStateOf<String?>(null) }
+    var pick by remember { mutableStateOf<Pair<String, Task>?>(null) }
     var wait by remember { mutableStateOf("") }
-    val cur = t
-    if (cur == null) {
-        Says(b, "secretary", tr("Входящие разобраны!", "The inbox is clear!"), 4)
+    fun go(f: suspend app.deskling.AppContainer.() -> Unit) { c.write { f() } }
+    Says(b, "secretary", if (b.inbox.isEmpty()) tr("Входящие разобраны!", "The inbox is clear!") else tr("Разберём входящие по одному. Куда это?", "Let's sort the inbox one by one. Where does this go?"),
+        if (b.inbox.isEmpty()) 4 else 3)
+    Sorter(b, b.inbox, acts = { t -> listOf(
+        Act("ic_calendar", tr("Сегодня", "Today"), fmtDayShort(b.today), C.stamp) { go { moveTo(t, b.today) } },
+        Act("ic_calendar", tr("Завтра", "Tomorrow"), fmtDayShort(b.today + 1)) { go { moveTo(t, b.today + 1) } },
+        Act("ic_board", tr("Другой день", "Another day"), tr("выбрать", "pick one")) { pick = "day" to t },
+        Act("ic_tray", tr("Без даты", "No date"), tr("когда будет время", "when there's time")) { go { saveTask(t.copy(inbox = false)) } },
+        Act("ic_envelope", tr("Поручить", "Hand off"), tr("и ждать ответа", "and wait"), C.blue) { pick = "wait" to t },
+        Act("prop_drawer", tr("Отложить", "Put off"), tr("до месяца", "till a month")) { pick = "shelf" to t },
+        Act("prop_cork", tr("Когда-нибудь", "Someday"), tr("идея без срока", "an idea")) { go { someday(t) } },
+        Act("prop_basket", tr("В корзину", "Drop it"), tr("уже не нужно", "not needed"), C.bad) { go { drop(t) } },
+    ) }, empty = {
         Btn(tr("Дальше: план на сегодня", "Next: today's plan"), Modifier.fillMaxWidth()) { onEnd() }
-        return
-    }
-    Says(b, "secretary", tr("Во входящих ${list.size}. Разберём по одному: куда это?", "${list.size} in the inbox. One by one: where does this go?"))
-    // the slip, big
-    Column(Modifier.fillMaxWidth().rotate(-.6f).card(color = Color(0xFFFFFBEF)).padding(16.dp)) {
-        Text(cur.title, style = T.h2.copy(color = Color(0xFF2B2418)))
-        val m = meta(b, cur)
-        if (m.isNotEmpty()) Text(m, style = T.mono, modifier = Modifier.padding(top = 4.dp))
-    }
-    fun done(f: suspend app.deskling.AppContainer.() -> Unit) { c.write { f() } }
-    Text(tr("КУДА ЕГО", "WHERE IT GOES"), style = T.sec, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
-    app.deskling.ui.tasks.Choices(listOf<@Composable (Modifier) -> Unit>(
-        { m -> app.deskling.ui.tasks.Choice("ic_calendar", tr("Сегодня", "Today"), fmtDayShort(b.today), false, m, C.acc) { done { moveTo(cur, b.today) } } },
-        { m -> app.deskling.ui.tasks.Choice("ic_calendar", tr("Завтра", "Tomorrow"), fmtDayShort(b.today + 1), false, m) { done { moveTo(cur, b.today + 1) } } },
-        { m -> app.deskling.ui.tasks.Choice("ic_calendar", tr("На понедельник", "Monday"), fmtDayShort(Parse.nextWeekday(b.today, 1)), false, m) { done { moveTo(cur, Parse.nextWeekday(b.today, 1)) } } },
-        { m -> app.deskling.ui.tasks.Choice("ic_board", tr("Другой день", "Another day"), tr("выбрать в календаре", "pick it"), false, m) { pick = "day" } },
-        { m -> app.deskling.ui.tasks.Choice("ic_tray", tr("Без даты", "No date"), tr("в любой день", "any day"), false, m) { done { saveTask(cur.copy(inbox = false)) } } },
-        { m -> app.deskling.ui.tasks.Choice("prop_drawer", tr("Отложить", "Put off"), tr("до нужного месяца", "till a month"), false, m) { pick = "shelf" } },
-        { m -> app.deskling.ui.tasks.Choice("ic_envelope", tr("Поручить", "Hand off"), tr("и ждать ответа", "and wait"), false, m, C.blue) { pick = "wait" } },
-        { m -> app.deskling.ui.tasks.Choice("ic_scroll", tr("Когда-нибудь", "Someday"), tr("идея без срока", "an idea"), false, m) { done { someday(cur) } } },
-        { m -> app.deskling.ui.tasks.Choice("prop_basket", tr("В корзину", "Drop it"), tr("уже не нужно", "not needed"), false, m, C.bad) { done { drop(cur) } } },
-    ))
-    Text(tr("СРОЧНОСТЬ И ВРЕМЯ", "URGENCY AND TIME"), style = T.sec, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Pill(tr("срочно", "urgent"), cur.urgent, C.bad, icon = "prop_tray_hot") { t = cur.copy(urgent = !cur.urgent); c.write { saveTask(cur.copy(urgent = !cur.urgent)) } }
-        Pill(tr("важно", "important"), cur.important, C.gold, icon = "prop_tray_main") { t = cur.copy(important = !cur.important); c.write { saveTask(cur.copy(important = !cur.important)) } }
-    }
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf(15, 30, 60, 120, 240).forEach { m -> app.deskling.ui.tasks.EstTile(m, minsShort(m), cur.estimate == m) { t = cur.copy(estimate = m); c.write { saveTask(cur.copy(estimate = m)) } } }
-    }
-    if (b.folders.any { it.closed == 0L }) Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        b.folders.filter { it.closed == 0L }.forEach { f ->
-            Row(Modifier.clip(RoundedCornerShape(8.dp)).background(if (cur.folderId == f.id) Color(0xFF000000 or f.color).copy(alpha = .25f) else C.card).border(1.dp, C.line, RoundedCornerShape(8.dp))
-                .tap { t = cur.copy(folderId = f.id); c.write { saveTask(cur.copy(folderId = f.id)) } }.padding(start = 4.dp, end = 10.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                Mini(f.species, 22.dp); Text(f.title, style = T.smallB, modifier = Modifier.padding(start = 3.dp))
+    }, extra = { t ->
+        // whose it is: the clients' pets
+        if (b.folders.any { it.closed == 0L }) Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Чьё? ", "Whose? "), style = T.smallB.copy(color = C.mute))
+            b.folders.filter { it.closed == 0L }.forEach { f ->
+                val on = t.folderId == f.id
+                val tint = Color(0xFF000000 or f.color)
+                Row(Modifier.clip(RoundedCornerShape(50)).background(if (on) tint.copy(alpha = .2f) else C.card).border(if (on) 1.5.dp else 0.dp, if (on) tint else Color.Transparent, RoundedCornerShape(50))
+                    .tap { go { saveTask(t.copy(folderId = if (on) 0 else f.id)) } }.padding(start = 3.dp, end = 10.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Mini(f.species, 24.dp); Text(" " + f.title, style = T.smallB, maxLines = 1)
+                }
             }
         }
-    }
-    Spacer(Modifier.height(14.dp))
-    Ghost(tr("Пропустить входящие", "Skip the inbox"), Modifier.fillMaxWidth(), small = true) { onEnd() }
+    })
+    if (b.inbox.isNotEmpty()) Text(tr("Пропустить входящие →", "Skip the inbox →"), style = T.smallB.copy(color = C.mute), textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(top = 14.dp).tap { onEnd() }.padding(6.dp))
 
-    when (pick) {
-        "day" -> DatePick(b, b.today) { d -> pick = null; if (d != null) done { moveTo(cur, d) } }
-        "shelf" -> Popup({ pick = null }) {
-            Text(tr("До какого месяца?", "Till which month?"), style = T.h2)
-            FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                val m0 = YearMonth.from(LocalDate.ofEpochDay(b.today)).plusMonths(1)
-                (0 until 12).forEach { i -> val m = m0.plusMonths(i.toLong()); Pill(monthShort(m.monthValue), false) { pick = null; done { shelve(cur, m.atDay(1).toEpochDay()) } } }
+    pick?.let { (k, t) ->
+        when (k) {
+            "day" -> DatePick(b, b.today) { d -> pick = null; if (d != null) go { moveTo(t, d) } }
+            "shelf" -> Popup({ pick = null }) {
+                Text(tr("До какого месяца отложить?", "Put off till which month?"), style = T.h2)
+                FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val m0 = YearMonth.from(LocalDate.ofEpochDay(b.today)).plusMonths(1)
+                    (0 until 12).forEach { i -> val m = m0.plusMonths(i.toLong()); Pill(monthShort(m.monthValue), false) { pick = null; go { shelve(t, m.atDay(1).toEpochDay()) } } }
+                }
+            }
+            else -> Popup({ pick = null }) {
+                Text(tr("Кому поручить или от кого ждём?", "Who gets it, or who are we waiting for?"), style = T.h2)
+                Field(wait, { wait = it }, tr("Петров, бухгалтерия…", "Peters, accounts…"), Modifier.fillMaxWidth().padding(top = 10.dp), autoFocus = true)
+                Spacer(Modifier.height(12.dp))
+                Btn(tr("Поручить", "Hand off"), Modifier.fillMaxWidth(), enabled = wait.isNotBlank()) { val w = wait.trim(); pick = null; wait = ""; go { saveTask(t.copy(waitFor = w, inbox = false)) } }
             }
         }
-        "wait" -> Popup({ pick = null }) {
-            Text(tr("Кому поручить или от кого ждём?", "Who gets it, or who are we waiting for?"), style = T.h2)
-            Field(wait, { wait = it }, tr("Петров, бухгалтерия…", "Peters, accounts…"), Modifier.fillMaxWidth().padding(top = 10.dp), autoFocus = true)
-            Spacer(Modifier.height(12.dp))
-            Btn(tr("Поручить", "Hand off"), Modifier.fillMaxWidth(), enabled = wait.isNotBlank()) { val w = wait.trim(); pick = null; wait = ""; done { saveTask(cur.copy(waitFor = w, inbox = false)) } }
+    }
+}
+
+/** Today against the free hours: the day as a bar of its tasks with the free time marked; what doesn't fit, moves on. */
+@Composable
+private fun Plan(b: Book, nav: Nav, onNext: () -> Unit) {
+    val c = LocalContext.current.container
+    val sh = b.sheet(b.today)
+    val cap = maxOf(0, if (sh.left >= 0) sh.left else sh.free)
+    val over = sh.planned > cap
+    Says(b, "clockmaker", when {
+        b.todayList.isEmpty() -> tr("На сегодня ничего. Свободно ${minsShort(cap)} – можно взять что-то из «Без даты».", "Nothing for today. ${minsShort(cap)} free – take something from «Anytime».")
+        over -> tr("Дел на ${minsShort(sh.planned)}, а свободно ${minsShort(cap)}. Давай что-то перенесём.", "${minsShort(sh.planned)} of tasks, ${minsShort(cap)} free. Let's move something.")
+        else -> tr("Дел на ${minsShort(sh.planned)}, свободно ${minsShort(cap)}. Влезает!", "${minsShort(sh.planned)} of tasks, ${minsShort(cap)} free. It fits!")
+    }, if (over) 1 else 4)
+    if (b.todayList.isNotEmpty()) {
+        // the day as a bar: each task a block as long as it takes, the free time ends at the line
+        val scale = maxOf(sh.planned, cap, 1)
+        val tasks = b.todayList.filter { !it.trip }
+        Box(Modifier.fillMaxWidth().height(34.dp)) {
+            Row(Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)).background(C.track), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                tasks.forEach { t ->
+                    val tint = b.folderOf(t)?.let { Color(0xFF000000 or it.color) } ?: C.acc
+                    Box(Modifier.weight(b.est(t).toFloat()).fillMaxHeight().background(tint.copy(alpha = .75f)))
+                }
+                if (scale > sh.planned) Spacer(Modifier.weight((scale - sh.planned).toFloat()))
+            }
+            // the end of the free time
+            val ink = C.ink
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                val x = size.width * cap / scale
+                drawLine(ink, Offset(x, -4.dp.toPx()), Offset(x, size.height + 4.dp.toPx()), 2.5.dp.toPx())
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+            Text(tr("дела", "tasks"), style = T.tiny, modifier = Modifier.weight(1f))
+            Text(tr("| конец свободного времени", "| end of free time"), style = T.tiny.copy(color = if (over) C.bad else C.mute))
+        }
+        Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            b.todayList.forEach { t ->
+                val tint = b.folderOf(t)?.let { Color(0xFF000000 or it.color) } ?: C.acc
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.card).tap { nav.push(Screen.TaskEdit(t.id)) }.padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(34.dp).clip(CircleShape).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) { Mini(clerkOf(b, t), 32.dp) }
+                    Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                        Text(t.title, style = T.smallB, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("≈ " + minsShort(b.est(t)), style = T.tiny)
+                    }
+                    if (!b.hot(t)) Text(tr("завтра →", "tomorrow →"), style = T.smallB.copy(color = C.blue),
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(C.blue.copy(alpha = .1f)).tap { c.write { moveTo(t, b.today + 1) } }.padding(horizontal = 10.dp, vertical = 6.dp))
+                }
+            }
         }
     }
+    val moves = b.unload(b.today)
+    if (moves.isNotEmpty()) Btn(tr("Перенести лишнее сам (${moves.size})", "Move the extra for me (${moves.size})"), Modifier.fillMaxWidth().padding(top = 12.dp), color = C.card2, ink = C.ink) { c.write { unload(moves) } }
+    Spacer(Modifier.height(12.dp))
+    Btn(tr("Дальше: трудное дело", "Next: the hard one"), Modifier.fillMaxWidth(), onClick = onNext)
 }
 
 // ---------------- the Friday review ----------------
 
 /**
- * «Пятничная планёрка» with the Accountant: the week's totals, the overdue tails, the Courier's waiting list,
- * the Archivist's someday drawer, and what matters next week. Closing it gives a box of paperclips and grows the Accountant.
+ * «Пятничная планёрка» with the Accountant, in six steps: the week in numbers; the overdue tails, the waiting list and the someday
+ * drawer – each one sheet at a time; up to three things that matter next week; and the end with a box of paperclips.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReviewPage(b: Book, nav: Nav) {
     val c = LocalContext.current.container
     var step by remember { mutableIntStateOf(0) }
+    var chosen by remember { mutableStateOf(listOf<Task>()) }
     val mon = Parse.nextWeekday(b.today, 1)
+    val titles = listOf(tr("Итоги недели", "The week"), tr("Хвосты", "Overdue"), tr("Ждём ответа", "Waiting"), tr("Архив", "Archive"), tr("Главное", "What matters"), tr("Готово", "Done"))
     Page(tr("Пятничная планёрка", "Friday review"), { nav.pop() }) {
-        PagePic("banner_review")
-        Steps(5, step)
+        StepHead(6, step, titles[step])
         when (step) {
-            0 -> {
-                val w = b.doneIn(b.week, b.week + 6)
-                Says(b, "accountant", tr("Неделя: ${count(w.size, "дело", "дела", "дел", "task", "tasks")}, трудных первыми ${w.count { b.frogEaten(it) }}, честных дней ${b.honest.count { it >= b.week }}.",
-                    "The week: ${count(w.size, "дело", "дела", "дел", "task", "tasks")}, ${w.count { b.frogEaten(it) }} hardest first, ${b.honest.count { it >= b.week }} honest days."), 3)
-                w.groupBy { it.folderId }.forEach { (fid, l) ->
-                    val f = b.folderById[fid]
-                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Mini(f?.species ?: "secretary", 26.dp)
-                        Text(f?.title ?: tr("Без папки", "No folder"), style = T.body, modifier = Modifier.weight(1f).padding(start = 6.dp))
-                        Text("${l.size}", style = T.bodyB)
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                Btn(tr("Дальше: хвосты", "Next: overdue"), Modifier.fillMaxWidth()) { step = 1 }
-            }
+            0 -> Week(b, onNext = { step = 1 })
             1 -> {
-                Says(b, "secretary", if (b.overdueList.isEmpty()) tr("Хвостов нет. Чисто!", "No overdue tasks. All clear!") else tr("Хвосты недели. Что с ними делаем?", "The week's overdue tasks. What do we do with them?"), if (b.overdueList.isEmpty()) 4 else 3)
-                b.overdueList.forEach { t ->
-                    Column(Modifier.padding(bottom = 10.dp)) {
-                        Slip(b, t) { nav.push(Screen.TaskEdit(t.id)) }
-                        FlowRow(Modifier.padding(top = 4.dp, start = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Pill(tr("на понедельник", "to Monday"), false, icon = "ic_calendar") { c.write { moveTo(t, mon).let { if (t.deadline in 1 until mon) saveTask(it.copy(deadline = 0)) } } }
-                            Pill(tr("без даты", "no date"), false, icon = "ic_tray") { c.write { saveTask(t.copy(day = 0, time = -1, deadline = 0)) } }
-                            Pill(tr("когда-нибудь", "someday"), false, icon = "ic_scroll") { c.write { someday(t.copy(deadline = 0)) } }
-                            Pill(tr("в корзину", "drop"), false, C.bad, icon = "prop_basket") { c.write { drop(t) } }
-                        }
-                    }
-                }
-                Btn(tr("Дальше: ждём ответа", "Next: waiting"), Modifier.fillMaxWidth().padding(top = 6.dp)) { step = 2 }
+                Says(b, "secretary", if (b.overdueList.isEmpty()) tr("Хвостов нет. Чисто!", "No overdue tasks. All clear!") else tr("Хвосты недели. Что с каждым делаем?", "The week's tails. What do we do with each?"),
+                    if (b.overdueList.isEmpty()) 4 else 3)
+                Sorter(b, b.overdueList, acts = { t -> listOf(
+                    Act("ic_calendar", tr("На понедельник", "To Monday"), fmtDayShort(mon), C.stamp) { c.write { moveTo(t, mon).let { if (t.deadline in 1 until mon) saveTask(it.copy(deadline = 0)) } } },
+                    Act("ic_stamp", tr("Уже сделано", "Already done"), tr("отметить", "stamp it"), C.ok) { c.write { complete(t) } },
+                    Act("ic_tray", tr("Без даты", "No date"), tr("когда будет время", "when there's time")) { c.write { saveTask(t.copy(day = 0, time = -1, deadline = 0)) } },
+                    Act("prop_cork", tr("Когда-нибудь", "Someday"), tr("без срока", "no date")) { c.write { someday(t.copy(deadline = 0)) } },
+                    Act("prop_basket", tr("В корзину", "Drop it"), tr("не нужно", "not needed"), C.bad) { c.write { drop(t) } },
+                ) }, empty = { Btn(tr("Дальше: ждём ответа", "Next: waiting"), Modifier.fillMaxWidth()) { step = 2 } })
             }
             2 -> {
-                Says(b, "courier", if (b.waiting.isEmpty()) tr("Никого не ждём.", "We're not waiting on anyone.") else tr("Вот кого мы ждём. Ответили?", "Here's who we're waiting on. Did they answer?"))
-                b.waiting.forEach { t ->
-                    Column(Modifier.padding(bottom = 10.dp)) {
-                        Slip(b, t) { nav.push(Screen.TaskEdit(t.id)) }
-                        Row(Modifier.padding(top = 4.dp, start = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Pill(tr("ответили – готово", "answered – done"), false, icon = "ic_stamp", color = C.acc) { c.write { complete(t) } }
-                            Pill(tr("напомнить в пн", "nudge on Monday"), false, icon = "ic_bell") { c.write { moveTo(t, mon) } }
-                        }
-                    }
-                }
-                Btn(tr("Дальше: когда-нибудь", "Next: someday"), Modifier.fillMaxWidth().padding(top = 6.dp)) { step = 3 }
+                Says(b, "courier", if (b.waiting.isEmpty()) tr("Никого не ждём.", "We're not waiting on anyone.") else tr("Вот кого мы ждём. Ответили?", "Here's who we're waiting on. Did they answer?"),
+                    if (b.waiting.isEmpty()) 4 else 3)
+                Sorter(b, b.waiting, acts = { t -> listOf(
+                    Act("ic_stamp", tr("Ответили", "Answered"), tr("готово", "done"), C.ok) { c.write { complete(t) } },
+                    Act("ic_bell", tr("Напомнить", "Nudge"), tr("в понедельник", "on Monday")) { c.write { moveTo(t, mon) } },
+                    Act("ic_envelope", tr("Ещё ждём", "Still waiting"), tr("оставить", "leave it")) {},
+                    Act("prop_basket", tr("Не нужно", "Not needed"), tr("в корзину", "drop it"), C.bad) { c.write { drop(t) } },
+                ) }, empty = { Btn(tr("Дальше: архив", "Next: archive"), Modifier.fillMaxWidth()) { step = 3 } })
             }
             3 -> {
-                Says(b, "archivist", if (b.someday.isEmpty() && b.shelf.isEmpty()) tr("В архиве пусто.", "The archive is empty.") else tr("Заглянем в архив. Может, что-то пора достать?", "Let's look in the archive. Time to take anything out?"))
-                b.someday.forEach { t ->
-                    Column(Modifier.padding(bottom = 10.dp)) {
-                        Slip(b, t) { nav.push(Screen.TaskEdit(t.id)) }
-                        Row(Modifier.padding(top = 4.dp, start = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Pill(tr("в план на неделю", "plan it next week"), false, C.acc, icon = "ic_calendar") { c.write { moveTo(t, mon) } }
-                            Pill(tr("выбросить", "drop"), false, C.bad, icon = "prop_basket") { c.write { drop(t) } }
-                        }
-                    }
+                Says(b, "archivist", if (b.someday.isEmpty()) tr("В «Когда-нибудь» пусто.", "«Someday» is empty.") else tr("Заглянем в «Когда-нибудь». Может, что-то пора достать?", "Let's look in «Someday». Time to take anything out?"),
+                    if (b.someday.isEmpty()) 4 else 3)
+                Sorter(b, b.someday, acts = { t -> listOf(
+                    Act("ic_calendar", tr("На неделю", "Next week"), tr("в план с понедельника", "plan it from Monday"), C.stamp) { c.write { moveTo(t, mon) } },
+                    Act("prop_cork", tr("Пусть лежит", "Keep it"), tr("ещё не время", "not yet")) {},
+                    Act("prop_basket", tr("Выбросить", "Drop it"), tr("уже не хочется", "not any more"), C.bad) { c.write { drop(t) } },
+                ) }, empty = {
+                    if (b.shelf.isNotEmpty()) Text(tr("Отложено до своего месяца ещё ${b.shelf.size} – Архивариус вернёт их сам.", "${b.shelf.size} more are put off till their month – the Archivist brings them back."),
+                        style = T.small, modifier = Modifier.padding(bottom = 10.dp))
+                    Btn(tr("Дальше: главное", "Next: what matters"), Modifier.fillMaxWidth()) { step = 4 }
+                })
+            }
+            4 -> {
+                Says(b, "secretary", tr("Что главное на следующей неделе? Выбери до трёх – поставлю их на понедельник.", "What matters next week? Pick up to three – I'll put them on Monday."))
+                val pool = remember { (b.tray(app.deskling.domain.Tray.MAIN) + b.anytime + b.soon.filter { it.day in mon..mon + 6 }).distinctBy { it.id }.take(12) }
+                var picked by remember { mutableStateOf(setOf<Long>()) }
+                if (pool.isEmpty()) Text(tr("Пока нечего выбрать – запиши, что предстоит.", "Nothing to pick yet – jot down what's coming."), style = T.body.copy(color = C.mute))
+                PickTiles(b, pool, { it.id in picked }, "ic_stamp") { t -> picked = if (t.id in picked) picked - t.id else if (picked.size < 3) picked + t.id else picked }
+                Text(tr("Выбрано ${picked.size} из 3", "${picked.size} of 3 picked"), style = T.smallB.copy(color = C.mute), modifier = Modifier.padding(vertical = 6.dp))
+                Btn(tr("Готово", "Done"), Modifier.fillMaxWidth()) {
+                    chosen = pool.filter { it.id in picked }
+                    c.write { chosen.forEach { saveTask(it.copy(important = true, day = if (it.day == 0L || it.day < mon) mon else it.day, inbox = false)) } }
+                    step = 5
                 }
-                if (b.shelf.isNotEmpty()) Text(tr("Отложено ещё ${b.shelf.size} – Архивариус вернёт их сам, когда придёт месяц.", "${b.shelf.size} more are shelved – the Archivist will bring them back himself."), style = T.small, modifier = Modifier.padding(bottom = 8.dp))
-                Btn(tr("Дальше: главное", "Next: what matters"), Modifier.fillMaxWidth().padding(top = 6.dp)) { step = 4 }
             }
             else -> {
-                Says(b, "secretary", tr("Что главное на следующей неделе? Отметь до трёх дел – положу их в лоток «Главное» на понедельник.", "What matters next week? Mark up to three – I'll put them in «What matters» for Monday."))
-                val pool = (b.tray(app.deskling.domain.Tray.MAIN) + b.anytime + b.soon.filter { it.day in mon..mon + 6 }).distinctBy { it.id }.take(15)
-                var picked by remember { mutableStateOf(setOf<Long>()) }
-                pool.forEach { t ->
-                    val on = t.id in picked
-                    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).card(color = if (on) C.goldSoft else C.card).tap { picked = if (on) picked - t.id else if (picked.size < 3) picked + t.id else picked }.padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(22.dp).clip(CircleShape).background(if (on) C.gold else C.track))
-                        Text(t.title, style = T.bodyB, modifier = Modifier.padding(start = 8.dp).weight(1f))
-                    }
-                }
-                if (pool.isEmpty()) Text(tr("Пока нечего выбрать – запиши, что предстоит.", "Nothing to pick yet – jot down what's coming."), style = T.small)
-                Spacer(Modifier.height(12.dp))
-                Btn(tr("Планёрка окончена", "Review over"), Modifier.fillMaxWidth()) {
-                    val chosen = pool.filter { it.id in picked }
-                    c.write {
-                        chosen.forEach { saveTask(it.copy(important = true, day = if (it.day == 0L || it.day < mon) mon else it.day, inbox = false)) }
-                        val first = b.week !in b.s.reviews; reviewed(); if (first) say(tr("+10 скрепок за планёрку", "+10 paperclips for the review"))
-                    }
-                    nav.pop()
+                val first = remember { b.week !in b.s.reviews }
+                LaunchedEffect(Unit) { c.reviewed() }
+                val w = b.doneIn(b.week, b.week + 6)
+                Finale("accountant", tr("Неделя закрыта!", "The week is closed!"), listOfNotNull(
+                    tr("Сделано за неделю: ${w.size}", "Done this week: ${w.size}"),
+                    if (chosen.isEmpty()) null else tr("Главное на понедельник: ", "What matters on Monday: ") + chosen.joinToString(", ") { "«${it.title}»" },
+                    tr("Хвостов осталось: ${b.overdueList.size}", "Tails left: ${b.overdueList.size}"),
+                    tr("Отдыхай в выходные – дела подождут", "Rest at the weekend – the work can wait"),
+                ), if (first) tr("+10 скрепок", "+10 paperclips") else null, tr("Хороших выходных!", "Have a good weekend!")) { nav.pop() }
+            }
+        }
+    }
+}
+
+/** The week in numbers: what was done, the hardest-first mornings, honest days, the hours logged; the days as stamps; the folders. */
+@Composable
+private fun Week(b: Book, onNext: () -> Unit) {
+    val w = b.doneIn(b.week, b.week + 6)
+    val spent = b.spentIn(b.week, b.week + 6)
+    val worked = spent.sumOf { b.mins(it) }
+    val earned = spent.groupBy { it.folderId }.entries.sumOf { (f, l) -> val r = b.folderById[f]?.rate ?: 0; if (r > 0) (l.sumOf { b.mins(it) } * r + 30) / 60 else 0 }
+    Says(b, "accountant", if (w.isEmpty()) tr("Неделя была тихой. Бывает – отдых тоже работа.", "A quiet week. It happens – rest is work too.")
+        else tr("Вот твоя неделя. Хорошо поработали!", "Here's your week. Good work!"), 4)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Stat("${w.size}", tr("дел сделано", "tasks done"), "ic_stamp", Modifier.weight(1f))
+        Stat("${w.count { b.frogEaten(it) }}", tr("раз начинали с трудного", "hard ones first"), "ic_frog", Modifier.weight(1f))
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Stat("${b.honest.count { it >= b.week }}", tr("дней без перегруза", "days without overload"), "prop_candle", Modifier.weight(1f))
+        Stat(if (worked > 0) minsShort(worked) else "–", if (earned > 0) app.deskling.domain.fmt(earned) + " " + app.deskling.ui.time.moneySign(b) else tr("учтено времени", "time logged"), "ic_hourglass", Modifier.weight(1f))
+    }
+    // the days of the week, each with its stamps
+    Row(Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(18.dp)).background(C.card).padding(vertical = 10.dp)) {
+        (0..6).forEach { i ->
+            val d = b.week + i
+            val n = b.doneByDay[d]?.size ?: 0
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(dayShort(i), style = T.tiny.copy(color = if (d == b.today) C.ink else C.mute))
+                Box(Modifier.padding(top = 4.dp).size(30.dp).clip(CircleShape).background(if (n > 0) C.stamp.copy(alpha = (.25f + n * .15f).coerceAtMost(1f)) else C.track),
+                    contentAlignment = Alignment.Center) {
+                    if (n > 0) Text("$n", style = T.smallB.copy(color = Color.White))
                 }
             }
         }
     }
+    // by folder: the pets with what they did
+    val byF = w.groupBy { it.folderId }.entries.sortedByDescending { it.value.size }
+    if (byF.isNotEmpty()) Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        byF.forEach { (fid, l) ->
+            val f = b.folderById[fid]
+            Column(Modifier.width(84.dp).clip(RoundedCornerShape(16.dp)).background(C.card).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Creature(f?.species ?: "secretary", 2, 52.dp)
+                Text(f?.title ?: tr("Без папки", "No folder"), style = T.tiny.copy(color = C.ink), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 6.dp))
+                Text(app.deskling.domain.count(l.size, "дело", "дела", "дел", "done", "done"), style = T.smallB)
+                spent.filter { it.folderId == fid }.sumOf { b.mins(it) }.takeIf { it > 0 }?.let { m ->
+                    Text(hrs(m), style = T.tiny)
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(16.dp))
+    Btn(tr("Дальше: хвосты", "Next: overdue"), Modifier.fillMaxWidth(), onClick = onNext)
 }
 

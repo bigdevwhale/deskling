@@ -78,6 +78,8 @@ class AppContainer(context: Context) {
         val l = dao.folderList()
         l.firstOrNull { it.closed == 0L && it.title.equals(tag, true) }?.let { return it.id }
         l.firstOrNull { it.closed == 0L && it.title.startsWith(tag, true) }?.let { return it.id }
+        // «#Северный» finds «Клиент «Северный»»: a word inside the title will do
+        l.firstOrNull { it.closed == 0L && it.title.contains(tag, true) }?.let { return it.id }
         val used = l.filter { it.closed == 0L }.map { it.species }.toSet()
         val k = Staff.clerks.firstOrNull { it.id !in used } ?: Staff.clerks.random()
         return saveFolder(Folder(title = tag.replaceFirstChar { it.uppercase() }, species = k.id, name = k.defaultName,

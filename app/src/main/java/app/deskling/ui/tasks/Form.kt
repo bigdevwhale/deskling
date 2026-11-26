@@ -148,22 +148,27 @@ fun CaptureSheet(start: String, b: Book, nav: Nav, onClose: () -> Unit) {
                     .onFailure { c.say(tr("На телефоне нет распознавания речи", "No speech recognition on this phone")) }
             }, contentAlignment = Alignment.Center) { Mic(C.acc) }
         }
-        // four quiet buttons instead of typing
+        if (text.isEmpty()) Text(tr("Пиши как говоришь – дату, время и #папку я пойму сама.", "Write the way you speak – I'll understand the date, time and #folder."),
+            style = T.small, modifier = Modifier.padding(top = 6.dp, start = 4.dp))
+        // one row of quick taps: the day, the folder, how long, importance
         Row(Modifier.fillMaxWidth().padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            val whenSet = d.day > 0 || d.time >= 0
-            QuickBtn("calendar", if (whenSet) listOfNotNull(if (d.day > 0) shortDay(b, d.day) else null, if (d.time >= 0) hm(d.time) else null).joinToString(", ") else tr("Когда", "When"), whenSet, Modifier) { pick = "when" }
+            QuickBtn(null, tr("Сегодня", "Today"), d.day == b.today, Modifier, C.stamp) { oDay = b.today }
+            QuickBtn(null, tr("Завтра", "Tomorrow"), d.day == b.today + 1, Modifier, C.stamp) { oDay = b.today + 1 }
+            val other = d.day > b.today + 1 || d.time >= 0
+            QuickBtn("calendar", if (other) listOfNotNull(if (d.day > b.today + 1) shortDay(b, d.day) else null, if (d.time >= 0) hm(d.time) else null).joinToString(", ")
+                else tr("Другой день…", "Another day…"), other, Modifier, C.stamp) { pick = "when" }
             val fTitle = oFolder?.let { b.folderById[it]?.title } ?: d.folder.takeIf { it.isNotBlank() }
             QuickBtn("folder", fTitle ?: tr("Папка", "Folder"), fTitle != null, Modifier) { pick = "folder" }
-            QuickBtn("hourglass", if (d.estimate > 0) minsShort(d.estimate) else tr("Время", "Time"), d.estimate > 0, Modifier) { pick = "est" }
-            QuickBtn(null, "!", d.important, Modifier, C.gold) { oImp = !oImp }
+            QuickBtn("hourglass", if (d.estimate > 0) minsShort(d.estimate) else tr("Сколько займёт", "How long"), d.estimate > 0, Modifier) { pick = "est" }
+            QuickBtn(null, tr("★ Важное", "★ Important"), d.important, Modifier, C.gold) { oImp = !oImp }
         }
-        // the button right under the field, so the keyboard never hides it
+        // how it will be written down: a little card, and where it goes
+        if (d.title.isNotBlank()) Preview(b, d, oFolder)
+        // the button right under it, so the keyboard never hides it
         Btn(tr("Записать", "Write it down"), Modifier.fillMaxWidth().padding(top = 12.dp), enabled = d.title.isNotBlank()) { save(false) }
         if (d.title.isNotBlank()) Text(tr("Записать и добавить ещё одно", "Write it and add another"), style = T.smallB.copy(color = C.acc), textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp).tap { save(true) })
-        // what was understood, said plainly
-        if (text.isNotBlank()) Plainly(b, d)
-        else Examples { text = it }
+        if (text.isBlank()) Examples { text = it }
     }
     when (pick) {
         "when" -> Popup({ pick = null }) {
@@ -207,6 +212,39 @@ private fun QuickBtn(icon: String?, label: String, on: Boolean, modifier: Modifi
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         if (icon != null) { Ico(icon, 18.dp); Spacer(Modifier.size(4.dp)) }
         Text(label, style = (if (icon == null) T.h3 else T.smallB).copy(color = if (on) tint else C.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** The task as it will be written down: a little card in its folder's colour with its clerk, what was understood, and where it goes. */
+@Composable
+private fun Preview(b: Book, d: app.deskling.domain.Draft, oFolder: Long?) {
+    val folder = oFolder?.let { b.folderById[it] } ?: d.folder.takeIf { it.isNotBlank() }?.let { n -> (b.folders.firstOrNull { it.closed == 0L && it.title.startsWith(n, true) } ?: b.folders.firstOrNull { it.closed == 0L && it.title.contains(n, true) }) }
+    val tint = folder?.let { Color(0xFF000000 or it.color) } ?: C.acc
+    val parts = buildList {
+        if (d.trip) add(tr("командировка", "business trip") + if (d.until > d.day && d.day > 0) " ${fmtDayShort(d.day)}–${fmtDayShort(d.until)}" else "")
+        if (d.deadline > 0) add(tr("срок до ", "due ") + fmtDayShort(d.deadline))
+        if (d.estimate > 0) add("≈ " + minsShort(d.estimate))
+        if (d.repeat.isNotEmpty()) add(repeatName(d.repeat))
+        if (d.context.isNotEmpty()) add(Contexts.title(d.context))
+        if (d.important) add(tr("важное", "important"))
+        if (folder == null && d.folder.isNotBlank()) add(tr("новая папка «${d.folder}»", "new folder «${d.folder}»"))
+    }
+    val where = when {
+        d.shelf > 0 -> tr("отложу до ", "put off till ") + monthName(LocalDate.ofEpochDay(d.shelf).monthValue, false)
+        d.someday -> tr("в «Когда-нибудь»", "to «Someday»")
+        d.waitFor.isNotBlank() -> tr("в «Жду ответа» от ", "waiting for ") + d.waitFor
+        d.day > 0 -> tr("в план: ", "planned: ") + dayTitle(b, d.day).lowercase().substringBefore(',') + if (d.time >= 0) tr(" в ", " at ") + hm(d.time) else ""
+        d.deadline > 0 -> tr("без дня, но со сроком", "no day, but a due date")
+        else -> tr("во «Входящие» – разберём на летучке", "to the inbox – we'll sort it at the briefing")
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(14.dp)).background(C.card).drawBehind { drawRect(tint, Offset.Zero, Size(5.dp.toPx(), size.height)) }
+        .padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Mini(folder?.species ?: "secretary", 36.dp)
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            Text(d.title, style = T.bodyB, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (parts.isNotEmpty()) Text(parts.joinToString(" · "), style = T.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("→ " + where, style = T.smallB.copy(color = tint), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        }
     }
 }
 

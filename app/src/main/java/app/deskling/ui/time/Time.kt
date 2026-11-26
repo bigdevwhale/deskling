@@ -114,7 +114,7 @@ fun folderTint(f: Folder?): Color = f?.let { Color(0xFF000000 or it.color) } ?: 
 fun keeper(b: Book, folder: Long): String = b.folderById[folder]?.species ?: "clockmaker"
 
 /** What a stretch of time was: the task's title, or the client's, or just «work». */
-fun spentTitle(b: Book, sp: Spent): String = b.byId[sp.taskId]?.title ?: b.folderById[sp.folderId]?.title ?: tr("Работа без клиента", "Work, no client")
+fun spentTitle(b: Book, sp: Spent): String = b.byId[sp.taskId]?.title ?: b.folderById[sp.folderId]?.title ?: tr("Просто работа", "Just work")
 
 /** Stages to offer: the client's own first, then the usual ones. */
 fun phaseChoices(b: Book, folder: Long): List<String> = (b.phases(folder) + b.phases(0) + listOf(
@@ -187,7 +187,7 @@ fun TimeScreen(b: Book, nav: Nav) {
                 val tint = folderTint(b.folderById[f])
                 Row(Modifier.clip(RoundedCornerShape(50)).background(C.card).tap { client = f }.padding(start = 4.dp, end = 12.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(26.dp).clip(CircleShape).background(tint.copy(alpha = .18f)), contentAlignment = Alignment.BottomCenter) { Mini(keeper(b, f), 25.dp) }
-                    Text(" " + (b.folderById[f]?.title ?: tr("без клиента", "no client")), style = T.smallB, maxLines = 1)
+                    Text(" " + (b.folderById[f]?.title ?: tr("без папки", "no folder")), style = T.smallB, maxLines = 1)
                     Text("  " + hrs(m), style = T.small.copy(color = tint))
                 }
             }
@@ -263,7 +263,7 @@ private fun ClientSheet(b: Book, folder: Long, l: List<Spent>, onEdit: (Spent) -
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(72.dp).clip(CircleShape).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) { Creature(keeper(b, folder), 3, 70.dp) }
             Column(Modifier.padding(start = 12.dp)) {
-                Text(f?.title ?: tr("Без клиента", "No client"), style = T.h2)
+                Text(f?.title ?: tr("Без папки", "No folder"), style = T.h2)
                 Text(hrs(m) + (money(b, m, f?.rate ?: 0)?.let { " · $it" } ?: ""), style = T.bodyB.copy(color = tint))
                 if (f != null && f.rate > 0) Text(fmt(f.rate) + " " + moneySign(b) + tr(" в час", " an hour"), style = T.tiny)
             }
@@ -323,10 +323,10 @@ private fun Stopwatch(b: Book, onStart: () -> Unit) {
                 if (r != null) {
                     Text(clock(now - r.start), style = T.big.copy(fontFamily = Mono, fontWeight = FontWeight.Normal, fontSize = 30.sp, lineHeight = 34.sp, color = tint))
                     Text(spentTitle(b, r), style = T.smallB, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text((r.phase.ifBlank { tr("этап?", "stage?") }) + "  ✎", style = T.small, modifier = Modifier.tap { change = true })
+                    Text((r.phase.ifBlank { tr("добавить этап", "add a stage") }) + "  ✎", style = T.small, modifier = Modifier.tap { change = true })
                 } else {
                     Text(tr("Засечь время", "Start the clock"), style = T.hand.copy(fontSize = 26.sp))
-                    Text(tr("питомец клиента поработает с тобой", "the client's pet works with you"), style = T.small)
+                    Text(tr("на любое дело или проект – и видно, куда уходят часы", "on any task or project – and see where the hours go"), style = T.small)
                 }
             }
             // the big round button: start, or stop
@@ -420,12 +420,12 @@ fun StartSheet(b: Book, running: Spent?, preset: Task? = null, onClose: () -> Un
             PetChip("clockmaker", tr("без дела", "no task"), task == 0L, C.acc) { task = 0 }
             tasks.forEach { t -> PetChip(b.folderOf(t)?.species ?: "secretary", t.title.take(28), task == t.id, folderTint(b.folderOf(t))) { task = t.id; folder = t.folderId } }
         }
-        Text(tr("КЛИЕНТ / ПРОЕКТ", "CLIENT / PROJECT"), style = T.sec, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+        Text(tr("ПАПКА: КЛИЕНТ ИЛИ ПРОЕКТ (НЕОБЯЗАТЕЛЬНО)", "FOLDER: CLIENT OR PROJECT (OPTIONAL)"), style = T.sec, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            PetChip("clockmaker", tr("без клиента", "none"), folder == 0L, C.acc) { folder = 0 }
+            PetChip("clockmaker", tr("без папки", "none"), folder == 0L, C.acc) { folder = 0 }
             b.folders.filter { it.closed == 0L }.forEach { f -> PetChip(f.species, f.title, folder == f.id, folderTint(f)) { folder = f.id } }
         }
-        Text(tr("ЭТАП", "STAGE"), style = T.sec, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+        Text(tr("ЭТАП (НЕОБЯЗАТЕЛЬНО)", "STAGE (OPTIONAL)"), style = T.sec, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             phaseChoices(b, folder).forEach { p -> Pill(p, phase == p) { phase = if (phase == p) "" else p } }
         }
@@ -474,9 +474,9 @@ fun SpentSheet(b: Book, sp: Spent, onClose: () -> Unit) {
             if (len !in LENGTHS) Pill(hrs(len), true) {}
         }
         Text(tr("до ", "until ") + hm(from + len), style = T.small, modifier = Modifier.padding(top = 4.dp))
-        Text(tr("КЛИЕНТ / ПРОЕКТ", "CLIENT / PROJECT"), style = T.sec, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+        Text(tr("ПАПКА: КЛИЕНТ ИЛИ ПРОЕКТ (НЕОБЯЗАТЕЛЬНО)", "FOLDER: CLIENT OR PROJECT (OPTIONAL)"), style = T.sec, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            PetChip("clockmaker", tr("без клиента", "none"), folder == 0L, C.acc) { folder = 0 }
+            PetChip("clockmaker", tr("без папки", "none"), folder == 0L, C.acc) { folder = 0 }
             b.folders.filter { it.closed == 0L || it.id == folder }.forEach { f -> PetChip(f.species, f.title, folder == f.id, folderTint(f)) { folder = f.id; if (b.byId[task]?.folderId != f.id) task = 0 } }
         }
         Text(tr("ДЕЛО", "TASK"), style = T.sec, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
@@ -484,7 +484,7 @@ fun SpentSheet(b: Book, sp: Spent, onClose: () -> Unit) {
             Pill(tr("без дела", "no task"), task == 0L) { task = 0 }
             tasks.forEach { t -> Pill(t.title.take(28), task == t.id, folderTint(b.folderOf(t))) { task = t.id; folder = t.folderId } }
         }
-        Text(tr("ЭТАП", "STAGE"), style = T.sec, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+        Text(tr("ЭТАП (НЕОБЯЗАТЕЛЬНО)", "STAGE (OPTIONAL)"), style = T.sec, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             phaseChoices(b, folder).forEach { p -> Pill(p, phase == p) { phase = if (phase == p) "" else p } }
         }
@@ -509,7 +509,7 @@ fun SpentSheet(b: Book, sp: Spent, onClose: () -> Unit) {
 /** The period as a CSV table (date, from, to, minutes, hours, client, task, stage, sum), sent with the share sheet. */
 private fun shareCsv(ctx: android.content.Context, b: Book, list: List<Spent>) {
     fun q(s: String) = "\"" + s.replace("\"", "\"\"") + "\""
-    val sb = StringBuilder(tr("Дата;С;До;Минуты;Часы;Клиент;Дело;Этап;Сумма\n", "Date;From;To;Minutes;Hours;Client;Task;Stage;Amount\n"))
+    val sb = StringBuilder(tr("Дата;С;До;Минуты;Часы;Папка;Дело;Этап;Сумма\n", "Date;From;To;Minutes;Hours;Client;Task;Stage;Amount\n"))
     list.filter { !it.running }.sortedBy { it.start }.forEach { sp ->
         val m = b.mins(sp); val f = b.folderById[sp.folderId]
         sb.append(LocalDate.ofEpochDay(b.dayOfSpent(sp))).append(';').append(hm(minOfDay(sp.start))).append(';').append(hm(minOfDay(sp.end))).append(';')

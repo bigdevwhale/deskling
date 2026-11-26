@@ -57,11 +57,11 @@ fun introFor(top: Screen?, tab: Int): Intro? = when (top) {
                 "Below – the shelves: inbox, today, upcoming, anytime, waiting, put off. The number is how many tasks."),
             tr("Кнопка справа сверху показывает дела иначе: по важности, доской, на месяце или по свободным часам.",
                 "The button at the top right shows the tasks another way: by importance, as a board, on a month, or against your free hours.")))
-        2 -> Intro("i.time2", "clockmaker", tr("Время", "Time"), listOf(
-            tr("Засеки время на дело, клиента и этап – кнопкой ▶ здесь или на карточке дела. Часы идут, даже если закрыть приложение.",
+        2 -> Intro("i.time3", "clockmaker", tr("Время", "Time"), listOf(
+            tr("Засеки время на любое дело – кнопкой ▶ здесь или на карточке дела. Папку (клиента или проект) и этап можно указать, а можно и нет. Часы идут, даже если закрыть приложение.",
                 "Time a task, a client and a stage – the ▶ button here or on a task's card. The clock runs even with the app closed."),
-            tr("Пока часы идут, питомец клиента работает, а учтённые часы растят его.", "While the clock runs the client's pet works, and the hours grow it."),
-            tr("Круг – куда ушло время: каждый клиент своим цветом. Нажми на питомца – этапы, дела и записи. Ставку в час можно указать в папке клиента.",
+            tr("Пока часы идут, питомец папки работает вместе с тобой, а учтённые часы растят его.", "While the clock runs the client's pet works, and the hours grow it."),
+            tr("Круг – куда ушло время: каждая папка своим цветом, работа без папки – отдельно. Нажми на питомца – этапы, дела и записи. Для клиентов можно указать ставку в час – посчитаю деньги.",
                 "The ring – where the time went, each client in its colour. Tap a pet for stages, tasks and entries. Set an hourly rate in the client's folder.")))
         else -> Intro("i.office", "accountant", tr("Контора", "The office"), listOf(
             tr("Здесь живут сотрудники. Они вылупляются, когда их работа впервые понадобится, и растут от сделанных дел.",
