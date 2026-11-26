@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -144,16 +147,18 @@ fun TimerBar(b: Book, nav: Nav, modifier: Modifier = Modifier) {
 // ---------------- the «Время» tab ----------------
 
 /**
- * «Время»: the stopwatch on top (the client's pet works while it runs), the hours of a period by client – with the stages and the money –
- * and the log of every stretch, to correct or add by hand. The table goes out as CSV for an invoice.
+ * «Время» as a dial: the hours of a period around a clock face, each client a coloured arc with its pet sitting on it, the total in the middle.
+ * On top – the stopwatch (or «Засечь» and the last jobs to carry on). A client's arc opens its stages, tasks and entries; the log is one tap away.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TimeScreen(b: Book, nav: Nav) {
     val ctx = LocalContext.current
     var period by rememberSaveable { mutableStateOf(1) }
     var start by remember { mutableStateOf(false) }
     var edit by remember { mutableStateOf<Spent?>(null) }
-    var openClient by rememberSaveable { mutableStateOf(-1L) }
+    var client by remember { mutableStateOf<Long?>(null) }
+    var log by remember { mutableStateOf(false) }
     val (from, to) = when (period) {
         0 -> b.today to b.today
         1 -> weekStart(b.today) to weekStart(b.today) + 6
@@ -162,54 +167,143 @@ fun TimeScreen(b: Book, nav: Nav) {
     }
     val list = b.spentIn(from, to)
     val total = list.sumOf { b.mins(it) }
-    val byClient = list.groupBy { it.folderId }.map { (f, l) -> f to l }.sortedByDescending { (_, l) -> l.sumOf { b.mins(it) } }
-    val earned = byClient.sumOf { (f, l) -> val rate = b.folderById[f]?.rate ?: 0; if (rate > 0) (l.sumOf { b.mins(it) } * rate + 30) / 60 else 0 }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { Text(tr("Время", "Time"), style = T.title) }
-        item { Stopwatch(b, onStart = { start = true }) }
-        item {
-            // the period as four quiet words
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(50)).background(C.card2).padding(3.dp)) {
-                listOf(tr("Сегодня", "Today"), tr("Неделя", "Week"), tr("Месяц", "Month"), tr("Всё", "All")).forEachIndexed { i, s ->
-                    Text(s, style = T.smallB.copy(color = if (i == period) C.ink else C.mute), textAlign = TextAlign.Center,
-                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (i == period) C.card else Color.Transparent).tap { period = i }.padding(vertical = 8.dp))
+    val byClient = list.groupBy { it.folderId }.map { (f, l) -> f to l.sumOf { b.mins(it) } }.sortedByDescending { it.second }
+    val earned = byClient.sumOf { (f, m) -> val rate = b.folderById[f]?.rate ?: 0; if (rate > 0) (m * rate + 30) / 60 else 0 }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 20.dp)) {
+        Text(tr("Время", "Time"), style = T.title)
+        Box(Modifier.padding(top = 10.dp)) { Stopwatch(b, onStart = { start = true }) }
+        // the period as four quiet words
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(50)).background(C.card2).padding(3.dp)) {
+            listOf(tr("Сегодня", "Today"), tr("Неделя", "Week"), tr("Месяц", "Month"), tr("Всё", "All")).forEachIndexed { i, s ->
+                Text(s, style = T.smallB.copy(color = if (i == period) C.ink else C.mute), textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (i == period) C.card else Color.Transparent).tap { period = i }.padding(vertical = 8.dp))
+            }
+        }
+        Dial(b, byClient, total, earned, Modifier.align(Alignment.CenterHorizontally).padding(top = 14.dp)) { client = it }
+        // the clients under the dial, as chips: pet, name, hours
+        if (byClient.isNotEmpty()) FlowRow(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            byClient.forEach { (f, m) ->
+                val tint = folderTint(b.folderById[f])
+                Row(Modifier.clip(RoundedCornerShape(50)).background(C.card).tap { client = f }.padding(start = 4.dp, end = 12.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(26.dp).clip(CircleShape).background(tint.copy(alpha = .18f)), contentAlignment = Alignment.BottomCenter) { Mini(keeper(b, f), 25.dp) }
+                    Text(" " + (b.folderById[f]?.title ?: tr("без клиента", "no client")), style = T.smallB, maxLines = 1)
+                    Text("  " + hrs(m), style = T.small.copy(color = tint))
                 }
             }
-        }
-        item {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(hrs(total), style = T.big.copy(fontSize = 34.sp))
-                if (earned > 0) Text("  " + fmt(earned) + " " + moneySign(b), style = T.h3.copy(color = C.ok), modifier = Modifier.padding(bottom = 6.dp))
-            }
-            if (period == 1 || period == 2) DayBars(b, list, from, to)
-        }
-        if (list.isEmpty()) item {
-            Text(tr("За этот срок ничего не засекали. Нажми «Засечь» на карточке дела или здесь, наверху.",
-                "Nothing timed in this period. Tap «Start» on a task's card or up here."), style = T.body.copy(color = C.mute), modifier = Modifier.padding(vertical = 12.dp))
-        }
-        if (byClient.isNotEmpty()) item { Text(tr("ПО КЛИЕНТАМ", "BY CLIENT"), style = T.sec, modifier = Modifier.padding(top = 8.dp)) }
-        items(byClient, key = { "c${it.first}" }) { (f, l) ->
-            ClientRow(b, f, l, total, open = openClient == f) { openClient = if (openClient == f) -1L else f }
-        }
-        if (list.isNotEmpty()) item { Text(tr("ЖУРНАЛ", "LOG"), style = T.sec, modifier = Modifier.padding(top = 8.dp)) }
-        list.sortedByDescending { it.start }.take(if (period == 3) 80 else 400).groupBy { b.dayOfSpent(it) }.forEach { (d, l) ->
-            item(key = "d$d") {
-                Row(Modifier.padding(top = 6.dp)) {
-                    Text(if (d == b.today) tr("Сегодня", "Today") else weekday(d).replaceFirstChar { it.uppercase() } + ", " + fmtDay(d), style = T.smallB.copy(color = C.mute), modifier = Modifier.weight(1f))
-                    Text(hrs(l.sumOf { b.mins(it) }), style = T.smallB.copy(color = C.mute))
-                }
-            }
-            items(l, key = { "s${it.id}" }) { sp -> LogRow(b, sp) { edit = sp } }
-        }
-        item {
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(tr("+ добавить вручную", "+ add by hand"), style = T.smallB.copy(color = C.acc), modifier = Modifier.tap { edit = Spent(start = msAt(b.today, 10 * 60), end = msAt(b.today, 11 * 60)) })
-                if (list.isNotEmpty()) Text(tr("выгрузить таблицу", "export a table"), style = T.smallB.copy(color = C.acc), modifier = Modifier.tap { shareCsv(ctx, b, list) })
-            }
+        } else Text(tr("За этот срок ничего не засекали.", "Nothing timed in this period."), style = T.body.copy(color = C.mute), textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            if (list.isNotEmpty()) Text(tr("Журнал", "Log") + " · ${list.size}", style = T.smallB.copy(color = C.acc), modifier = Modifier.tap { log = true }.padding(6.dp))
+            Text(tr("+ вручную", "+ by hand"), style = T.smallB.copy(color = C.acc), modifier = Modifier.tap { edit = Spent(start = msAt(b.today, 10 * 60), end = msAt(b.today, 11 * 60)) }.padding(6.dp))
+            if (list.isNotEmpty()) Text(tr("Таблица CSV", "CSV table"), style = T.smallB.copy(color = C.acc), modifier = Modifier.tap { shareCsv(ctx, b, list) }.padding(6.dp))
         }
     }
     if (start) StartSheet(b, null) { start = false }
+    client?.let { f -> ClientSheet(b, f, list.filter { it.folderId == f }, onEdit = { client = null; edit = it }) { client = null } }
+    if (log) Sheet({ log = false }) {
+        Text(tr("Журнал", "Log"), style = T.h2)
+        if (period == 1 || period == 2) DayBars(b, list, from, to)
+        LogList(b, list) { log = false; edit = it }
+    }
     edit?.let { sp -> SpentSheet(b, sp) { edit = null } }
+}
+
+/** The clock face: a ring of the period's hours, an arc per client with the pet on it; the total and the money in the middle. */
+@Composable
+private fun Dial(b: Book, byClient: List<Pair<Long, Int>>, total: Int, earned: Int, modifier: Modifier = Modifier, onClient: (Long) -> Unit) {
+    val track = C.track; val ring = 30.dp
+    val arcs = remember(byClient, total) {
+        var a = -90f
+        byClient.map { (f, m) -> val sweep = 360f * m / maxOf(1, total); Triple(f, a, sweep).also { a += sweep } }
+    }
+    val tints = byClient.associate { (f, _) -> f to folderTint(b.folderById[f]) }
+    Box(modifier.size(290.dp), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize().padding(22.dp)) {
+            val st = androidx.compose.ui.graphics.drawscope.Stroke(ring.toPx())
+            drawCircle(track, size.minDimension / 2 - ring.toPx() / 2, style = st)
+            // the hour marks inside
+            val r = size.minDimension / 2 - ring.toPx() - 10.dp.toPx()
+            for (i in 0 until 12) {
+                val ang = Math.toRadians(i * 30.0 - 90)
+                val o = Offset(center.x + (r * kotlin.math.cos(ang)).toFloat(), center.y + (r * kotlin.math.sin(ang)).toFloat())
+                drawCircle(track, (if (i % 3 == 0) 3f else 1.6f).dp.toPx(), o)
+            }
+            val inset = ring.toPx() / 2
+            arcs.forEach { (f, a, sw) ->
+                val gap = if (arcs.size > 1) 1.5f else 0f
+                drawArc(tints[f] ?: Color.Gray, a + gap, (sw - 2 * gap).coerceAtLeast(.5f), false, Offset(inset, inset),
+                    androidx.compose.ui.geometry.Size(size.width - 2 * inset, size.height - 2 * inset), style = st)
+            }
+        }
+        // the pets sitting on their arcs
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val rr = with(density) { (145.dp - 22.dp - ring / 2).toPx() }
+        arcs.filter { it.third >= 22f }.forEach { (f, a, sw) ->
+            val ang = Math.toRadians((a + sw / 2).toDouble())
+            val x = (rr * kotlin.math.cos(ang)).toFloat(); val y = (rr * kotlin.math.sin(ang)).toFloat()
+            Box(Modifier.offset { IntOffset(x.toInt(), y.toInt()) }.size(42.dp).clip(CircleShape).background(C.card).border(2.dp, tints[f] ?: C.line, CircleShape).tap { onClient(f) },
+                contentAlignment = Alignment.BottomCenter) { Mini(keeper(b, f), 38.dp) }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(hrs(total), style = T.big.copy(fontSize = 32.sp, lineHeight = 36.sp))
+            if (earned > 0) Text(fmt(earned) + " " + moneySign(b), style = T.h3.copy(color = C.ok))
+            else Text(tr("учтено", "logged"), style = T.small)
+        }
+    }
+}
+
+/** A client opened: the pet, the hours and money, the stages as bars, the tasks, the entries. */
+@Composable
+private fun ClientSheet(b: Book, folder: Long, l: List<Spent>, onEdit: (Spent) -> Unit, onClose: () -> Unit) {
+    val f = b.folderById[folder]
+    val tint = folderTint(f)
+    val m = l.sumOf { b.mins(it) }
+    Sheet(onClose) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(72.dp).clip(CircleShape).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) { Creature(keeper(b, folder), 3, 70.dp) }
+            Column(Modifier.padding(start = 12.dp)) {
+                Text(f?.title ?: tr("Без клиента", "No client"), style = T.h2)
+                Text(hrs(m) + (money(b, m, f?.rate ?: 0)?.let { " · $it" } ?: ""), style = T.bodyB.copy(color = tint))
+                if (f != null && f.rate > 0) Text(fmt(f.rate) + " " + moneySign(b) + tr(" в час", " an hour"), style = T.tiny)
+            }
+        }
+        val ph = l.groupBy { it.phase.ifBlank { tr("без этапа", "no stage") } }.mapValues { (_, x) -> x.sumOf { b.mins(it) } }.entries.sortedByDescending { it.value }
+        if (ph.isNotEmpty()) Text(tr("ЭТАПЫ", "STAGES"), style = T.sec, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
+        ph.forEach { (k, v) ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(k, style = T.small.copy(color = C.ink), modifier = Modifier.width(110.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(50)).background(C.track)) {
+                    Box(Modifier.fillMaxWidth((v.toFloat() / maxOf(1, m)).coerceIn(.03f, 1f)).height(10.dp).clip(RoundedCornerShape(50)).background(tint))
+                }
+                Text(hrs(v), style = T.smallB, modifier = Modifier.width(70.dp), textAlign = TextAlign.End)
+            }
+        }
+        val tk = l.filter { it.taskId > 0 }.groupBy { it.taskId }.mapValues { (_, x) -> x.sumOf { b.mins(it) } }.entries.sortedByDescending { it.value }
+        if (tk.isNotEmpty()) Text(tr("ДЕЛА", "TASKS"), style = T.sec, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
+        tk.forEach { (t, v) ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                Text(b.byId[t]?.title ?: "", style = T.small.copy(color = C.ink), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(hrs(v), style = T.smallB)
+            }
+        }
+        Text(tr("ЗАПИСИ", "ENTRIES"), style = T.sec, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
+        LogList(b, l, onEdit)
+    }
+}
+
+/** The entries, newest first, by day. */
+@Composable
+private fun LogList(b: Book, list: List<Spent>, onEdit: (Spent) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        list.sortedByDescending { it.start }.take(200).groupBy { b.dayOfSpent(it) }.forEach { (d, l) ->
+            Row(Modifier.padding(top = 6.dp)) {
+                Text(if (d == b.today) tr("Сегодня", "Today") else weekday(d).replaceFirstChar { it.uppercase() } + ", " + fmtDay(d), style = T.smallB.copy(color = C.mute), modifier = Modifier.weight(1f))
+                Text(hrs(l.sumOf { b.mins(it) }), style = T.smallB.copy(color = C.mute))
+            }
+            l.forEach { sp -> LogRow(b, sp) { onEdit(sp) } }
+        }
+    }
 }
 
 /** The big stopwatch card: the pet working on the client's colour while it runs; otherwise the pet waits with «Засечь» and the last three jobs to pick up again. */
@@ -221,46 +315,36 @@ private fun Stopwatch(b: Book, onStart: () -> Unit) {
     var change by remember { mutableStateOf(false) }
     val tint = folderTint(b.folderById[r?.folderId ?: -1])
     val shadow = C.shadow
-    Column(Modifier.fillMaxWidth().drawBehind { drawRoundRect(shadow, Offset(0f, 2.dp.toPx()), size, CornerRadius(20.dp.toPx())) }
-        .clip(RoundedCornerShape(20.dp)).background(C.card)) {
-        Row(Modifier.fillMaxWidth().background((if (r != null) tint else C.gold).copy(alpha = .13f)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Creature(if (r != null) keeper(b, r.folderId) else "clockmaker", if (r != null) 3 else 2, 92.dp)
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+    Column(Modifier.fillMaxWidth().drawBehind { drawRoundRect(shadow, Offset(0f, 2.dp.toPx()), size, CornerRadius(22.dp.toPx())) }
+        .clip(RoundedCornerShape(22.dp)).background(C.card).background((if (r != null) tint else C.gold).copy(alpha = .10f)).padding(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Creature(if (r != null) keeper(b, r.folderId) else "clockmaker", if (r != null) 3 else 2, 78.dp)
+            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                 if (r != null) {
-                    Text(clock(now - r.start), style = T.big.copy(fontFamily = Mono, fontWeight = FontWeight.Normal, fontSize = 34.sp, color = tint))
-                    Text(spentTitle(b, r), style = T.bodyB, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(listOfNotNull(b.folderById[r.folderId]?.title?.takeIf { r.taskId > 0 }, r.phase.ifBlank { tr("этап не указан", "no stage") }).joinToString(" · "),
-                        style = T.small, modifier = Modifier.tap { change = true })
+                    Text(clock(now - r.start), style = T.big.copy(fontFamily = Mono, fontWeight = FontWeight.Normal, fontSize = 30.sp, lineHeight = 34.sp, color = tint))
+                    Text(spentTitle(b, r), style = T.smallB, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text((r.phase.ifBlank { tr("этап?", "stage?") }) + "  ✎", style = T.small, modifier = Modifier.tap { change = true })
                 } else {
                     Text(tr("Засечь время", "Start the clock"), style = T.hand.copy(fontSize = 26.sp))
-                    Text(tr("на дело, клиента и этап. Питомец клиента работает, пока идут часы, и растёт от них.",
-                        "on a task, a client and a stage. The client's pet works while the clock runs and grows from it."), style = T.small)
+                    Text(tr("питомец клиента поработает с тобой", "the client's pet works with you"), style = T.small)
                 }
             }
-        }
-        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (r != null) {
-                Btn(tr("■  Стоп", "■  Stop"), Modifier.weight(1f), color = C.stamp, ink = Color.White) { c.write { stopTimer() } }
-                Btn(tr("Сменить", "Switch"), Modifier.weight(1f), color = C.card2, ink = C.ink) { change = true }
-            } else {
-                Btn(tr("▶  Засечь", "▶  Start"), Modifier.weight(1f), color = C.ok, ink = Color.White, onClick = onStart)
+            // the big round button: start, or stop
+            Box(Modifier.size(60.dp).clip(CircleShape).background(if (r != null) C.stamp else C.ok).tap { if (r != null) c.write { stopTimer() } else onStart() }, contentAlignment = Alignment.Center) {
+                if (r != null) Box(Modifier.size(18.dp).clip(RoundedCornerShape(3.dp)).background(Color.White))
+                else Text("▶", style = T.title.copy(color = Color.White, fontSize = 24.sp))
             }
         }
         if (r == null) {
             // the last jobs, to carry on with one tap
             val recent = b.spents.sortedByDescending { it.start }.distinctBy { Triple(it.taskId, it.folderId, it.phase) }
-                .filter { it.taskId == 0L || b.byId[it.taskId]?.open == true }.take(3)
-            if (recent.isNotEmpty()) Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(tr("Продолжить", "Carry on"), style = T.tiny)
+                .filter { it.taskId == 0L || b.byId[it.taskId]?.open == true }.take(4)
+            if (recent.isNotEmpty()) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 recent.forEach { sp ->
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.card2).tap { c.write { startTimer(b.byId[sp.taskId], sp.folderId, sp.phase) } }
-                        .padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Mini(keeper(b, sp.folderId), 28.dp)
-                        Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                            Text(spentTitle(b, sp), style = T.smallB, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (sp.phase.isNotBlank()) Text(sp.phase, style = T.tiny)
-                        }
-                        Text("▶", style = T.bodyB.copy(color = C.ok))
+                    Row(Modifier.clip(RoundedCornerShape(50)).background(C.card).tap { c.write { startTimer(b.byId[sp.taskId], sp.folderId, sp.phase) } }
+                        .padding(start = 4.dp, end = 12.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Mini(keeper(b, sp.folderId), 26.dp)
+                        Text(" ▶ " + (b.byId[sp.taskId]?.title?.take(22) ?: spentTitle(b, sp)) + (if (sp.phase.isNotBlank()) " · " + sp.phase else ""), style = T.smallB, maxLines = 1)
                     }
                 }
             }
@@ -284,41 +368,6 @@ private fun DayBars(b: Book, list: List<Spent>, from: Long, to: Long) {
                 Box(Modifier.fillMaxWidth().height((44 * m / max).coerceAtLeast(if (m > 0) 3 else 1).dp).clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
                     .background(if (d == b.today) C.acc else if (m > 0) C.acc.copy(alpha = .45f) else C.line))
                 if (week) Text(dayShort(LocalDate.ofEpochDay(d).dayOfWeek.value - 1), style = T.tiny.copy(fontSize = 10.sp, color = if (d == b.today) C.ink else C.mute))
-            }
-        }
-    }
-}
-
-/** A client: its pet, the hours (and money at its rate), a bar of its share, the stages; open – its tasks. */
-@Composable
-private fun ClientRow(b: Book, folder: Long, l: List<Spent>, total: Int, open: Boolean, onClick: () -> Unit) {
-    val f = b.folderById[folder]
-    val tint = folderTint(f)
-    val m = l.sumOf { b.mins(it) }
-    val shadow = C.shadow
-    Column(Modifier.fillMaxWidth().drawBehind { drawRoundRect(shadow, Offset(0f, 1.5.dp.toPx()), size, CornerRadius(16.dp.toPx())) }
-        .clip(RoundedCornerShape(16.dp)).background(C.card).tap(onClick).padding(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(CircleShape).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) { Mini(keeper(b, folder), 42.dp) }
-            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                Text(f?.title ?: tr("Без клиента", "No client"), style = T.bodyB, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val ph = l.filter { it.phase.isNotBlank() }.groupBy { it.phase }.mapValues { (_, x) -> x.sumOf { b.mins(it) } }.entries.sortedByDescending { it.value }
-                if (ph.isNotEmpty()) Text(ph.take(3).joinToString(" · ") { "${it.key} ${app.deskling.domain.minsShort(it.value)}" }, style = T.tiny, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(hrs(m), style = T.bodyB)
-                money(b, m, f?.rate ?: 0)?.let { Text(it, style = T.tiny.copy(color = C.ok)) }
-            }
-        }
-        Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)).background(C.track)) {
-            Box(Modifier.fillMaxWidth((m.toFloat() / maxOf(1, total)).coerceIn(.02f, 1f)).height(5.dp).clip(RoundedCornerShape(50)).background(tint))
-        }
-        if (open) Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            l.groupBy { it.taskId }.mapValues { (_, x) -> x.sumOf { b.mins(it) } }.entries.sortedByDescending { it.value }.forEach { (t, mm) ->
-                Row {
-                    Text(b.byId[t]?.title ?: tr("без дела", "no task"), style = T.small.copy(color = C.ink), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(hrs(mm), style = T.smallB)
-                }
             }
         }
     }

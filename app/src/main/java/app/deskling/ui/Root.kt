@@ -85,6 +85,7 @@ sealed class Screen {
     data object Settings : Screen()
     data object Routine : Screen()
     data object Staff : Screen()
+    data class ShelfPage(val id: String) : Screen()
 }
 
 class Nav {
@@ -156,7 +157,7 @@ fun Root(s: Settings) {
                 }
             }
             // the stopwatch, while it runs, on every tab but its own
-            if (nav.tab != 2) app.deskling.ui.time.TimerBar(b, nav)
+            if (nav.tab == 1 || nav.tab == 3) app.deskling.ui.time.TimerBar(b, nav)
             // the one way to write something down, always in the same place
             if (nav.tab < 2) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).shadow(4.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
                 .background(C.card).clickable { nav.capture = "" }.padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -177,6 +178,7 @@ fun Root(s: Settings) {
                 Screen.Settings -> app.deskling.ui.more.SettingsPage(b, nav)
                 Screen.Routine -> app.deskling.ui.more.RoutinePage(b, nav)
                 Screen.Staff -> app.deskling.ui.staff.StaffPage(b, nav)
+                is Screen.ShelfPage -> app.deskling.ui.home.ShelfPage(scr.id, b, nav)
             }
         }
         nav.capture?.let { text -> app.deskling.ui.tasks.CaptureSheet(text, b, nav) { nav.capture = null } }

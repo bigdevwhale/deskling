@@ -169,7 +169,7 @@ fun Slip(b: Book, t: Task, modifier: Modifier = Modifier, compact: Boolean = fal
 
 /** The little things under a title: the time, an icon for where, how long, by when, for whom, how far the checklist got. */
 @Composable
-private fun Things(b: Book, t: Task, showDay: Boolean, overdue: Boolean) {
+fun Things(b: Book, t: Task, showDay: Boolean, overdue: Boolean) {
     val mute = C.mute
     Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (overdue) Text(tr("просрочено", "overdue"), style = T.tiny.copy(color = Color.White), modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(C.bad).padding(horizontal = 5.dp, vertical = 1.dp))
