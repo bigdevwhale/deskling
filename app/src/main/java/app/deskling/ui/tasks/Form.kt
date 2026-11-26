@@ -68,6 +68,7 @@ import app.deskling.domain.dayShort
 import app.deskling.domain.fmtDayShort
 import app.deskling.domain.hm
 import app.deskling.domain.minsShort
+import app.deskling.domain.mins
 import app.deskling.domain.monthName
 import app.deskling.domain.monthShort
 import app.deskling.domain.tr
@@ -323,30 +324,48 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                             // the note, by hand, on ruled lines
                             Plain(t.note, { t = t.copy(note = it) }, tr("заметка от руки: телефон, адрес, мысль…", "a note by hand: a phone, an address, a thought…"), T.hand.copy(color = C.blue),
                                 Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 56.dp).ruled(28.dp, (-4).dp))
-                            Spacer(Modifier.height(12.dp))
-                            // the stickers: what is set, then the blanks to add
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Sticker("ic_calendar", whenText(b, t), t.day > 0 || t.deadline > 0 || t.shelf > 0 || t.someday, C.stamp) { sheet = "when" }
-                                if (!t.trip) Sticker(Tray.of(t).prop, Tray.of(t).title, t.urgent || t.important, when (Tray.of(t)) { Tray.HOT -> C.bad; Tray.MAIN -> C.gold; Tray.PASS -> C.blue; else -> C.mute }) { sheet = "tray" }
-                                Sticker("ic_hourglass", if (t.estimate > 0) "≈ " + minsShort(t.estimate) else tr("сколько?", "how long?"), t.estimate > 0, C.acc) { sheet = "est" }
-                                if (t.context.isNotEmpty()) Sticker(contextIcon(t.context) ?: "ic_phone", "@" + Contexts.title(t.context), true, C.acc) { sheet = "ctx" }
-                                if (t.waitFor.isNotBlank()) Sticker("ic_envelope", tr("жду: ", "waiting: ") + t.waitFor, true, C.blue) { sheet = "wait" }
-                                if (t.day > 0 && t.remind > 0) Sticker("ic_bell", remindText(b, t, c), true, C.gold) { sheet = "remind" }
-                                if (t.repeat.isNotEmpty()) Sticker("ic_scroll", repeatName(t.repeat), true, C.acc) { sheet = "repeat" }
-                                // the time already put into it, from the stopwatch
-                                val worked = if (old != null) b.spentOn(old) else 0
-                                if (worked > 0) Sticker("prop_hourglass", tr("учтено ", "logged ") + app.deskling.ui.time.hrs(worked), true, C.blue) { back(); nav.stack.clear(); nav.tab = 2 }
+                            Spacer(Modifier.height(14.dp))
+                            // the questions about the task, one per line, each answered in plain words (or «не задано»)
+                            val worked = if (old != null) b.spentOn(old) else 0
+                            var more by remember { mutableStateOf(false) }
+                            val extra = buildList {
+                                add(Triple("ctx", t.context.isNotEmpty(), "ctx"))
+                                add(Triple("wait", t.waitFor.isNotBlank(), "wait"))
+                                if (t.day > 0) add(Triple("repeat", t.repeat.isNotEmpty(), "repeat"))
+                                if (items.isEmpty()) add(Triple("items", false, "items"))
                             }
-                            // what can be added, quietly
-                            val blanks = buildList {
-                                if (t.context.isEmpty()) add("ctx" to tr("где", "where"))
-                                if (t.waitFor.isBlank()) add("wait" to tr("жду ответа", "waiting"))
-                                if (t.day > 0 && t.remind == 0L) add("remind" to tr("напомнить", "remind"))
-                                if (t.day > 0 && t.repeat.isEmpty()) add("repeat" to tr("повтор", "repeat"))
-                                if (items.isEmpty()) add("items" to if (t.trip) tr("что взять", "to pack") else tr("пункты", "checklist"))
-                            }
-                            if (blanks.isNotEmpty()) FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                blanks.forEach { (k, s) -> Text("+ $s", style = T.smallB.copy(color = C.mute), modifier = Modifier.tap { sheet = k }.padding(vertical = 4.dp)) }
+                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.card2)) {
+                                Ask("ic_calendar", tr("Когда", "When"), whenText(b, t).replaceFirstChar { it.uppercase() }, t.day > 0 || t.deadline > 0 || t.shelf > 0 || t.someday, C.stamp,
+                                    tr("Без даты – выбрать день", "No date – pick a day")) { sheet = "when" }
+                                if (!t.trip) Ask(Tray.of(t).prop, tr("Насколько важно", "How important"), trayPlain(Tray.of(t)), t.urgent || t.important,
+                                    when (Tray.of(t)) { Tray.HOT -> C.bad; Tray.MAIN -> C.gold; Tray.PASS -> C.blue; else -> C.mute }, trayPlain(Tray.BIN)) { sheet = "tray" }
+                                Ask("ic_hourglass", tr("Сколько займёт", "How long"), if (t.estimate > 0) "≈ " + mins(t.estimate) else "", t.estimate > 0, C.acc,
+                                    tr("Не знаю – прикинуть", "Not sure – guess")) { sheet = "est" }
+                                if (t.day > 0) Ask("ic_bell", tr("Напомнить", "Remind"), remindText(b, t, c).replaceFirstChar { it.uppercase() }, t.remind > 0, C.gold,
+                                    tr("Не напоминать", "No reminder")) { sheet = "remind" }
+                                extra.filter { it.second || more }.forEach { (k, on, _) ->
+                                    when (k) {
+                                        "ctx" -> Ask(contextIcon(t.context) ?: "ic_phone", tr("Где или как делать", "Where or how"), Contexts.title(t.context).replaceFirstChar { it.uppercase() }, on, C.acc,
+                                            tr("Где угодно", "Anywhere")) { sheet = "ctx" }
+                                        "wait" -> Ask("ic_envelope", tr("Жду ответа от", "Waiting for"), t.waitFor, on, C.blue, tr("Ни от кого", "Nobody")) { sheet = "wait" }
+                                        "repeat" -> Ask("ic_scroll", tr("Повторять", "Repeat"), repeatName(t.repeat).replaceFirstChar { it.uppercase() }, on, C.acc, tr("Не повторять", "Once")) { sheet = "repeat" }
+                                        "items" -> Ask("prop_letter", if (t.trip) tr("Что взять с собой", "To pack") else tr("Пункты", "Checklist"), "", false, C.acc,
+                                            tr("Разбить на шаги", "Break into steps")) { sheet = "items" }
+                                    }
+                                }
+                                // the hardest task of the day, said plainly
+                                if (old != null && t.open) {
+                                    val isFrog = old.frog == b.today
+                                    Ask("ic_frog", tr("Трудное дело дня", "Hardest task of the day"), tr("Да – с него начнём утро", "Yes – we start the day with it"), isFrog, C.ok,
+                                        tr("Отметить, если оно самое неприятное", "Mark it if it's the one you dread")) {
+                                        val r = result(); c.write { saveTask(r); setFrog(if (isFrog) null else r.copy(id = old.id)); say(if (isFrog) tr("Больше не трудное дело дня", "No longer the hardest task") else tr("Трудное дело дня – начни с него", "The hardest task – start with it")) }
+                                    }
+                                }
+                                if (worked > 0) Ask("prop_hourglass", tr("Уже потрачено", "Time logged"), app.deskling.ui.time.hrs(worked), true, C.blue, "") { back(); nav.stack.clear(); nav.tab = 2 }
+                                val hidden = extra.count { !it.second }
+                                if (hidden > 0) Text(if (more) tr("Свернуть ▴", "Less ▴") else tr("Ещё: ", "More: ") + extra.filter { !it.second }.joinToString(", ") { when (it.first) {
+                                    "ctx" -> tr("где делать", "where"); "wait" -> tr("жду ответа", "waiting"); "repeat" -> tr("повтор", "repeat"); else -> tr("пункты", "checklist") } } + " ▾",
+                                    style = T.smallB.copy(color = C.acc), modifier = Modifier.fillMaxWidth().tap { more = !more }.padding(horizontal = 14.dp, vertical = 12.dp))
                             }
                             // the checklist right on the card
                             if (items.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
@@ -405,9 +424,6 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                     Pic("prop_stamper", 40.dp)
                     Text(tr("Исполнено", "Done"), style = T.btn.copy(color = Color.White), modifier = Modifier.padding(start = 8.dp))
                 }
-                Box(Modifier.padding(start = 10.dp).size(56.dp).clip(RoundedCornerShape(14.dp)).background(if (old.frog == b.today) C.okSoft else C.card).tap {
-                    val r = result(); c.write { saveTask(r); setFrog(if (old.frog == b.today) null else r.copy(id = old.id)); say(if (old.frog == b.today) tr("Больше не трудное дело дня", "No longer the hardest task") else tr("Трудное дело дня – начни с него", "The hardest task – start with it")) }
-                }, contentAlignment = Alignment.Center) { Pic("ic_frog", 34.dp, grey = old.frog != b.today) }
             } else Ghost(tr("Вернуть в работу", "Reopen"), Modifier.fillMaxWidth()) { c.write { reopen(t) }; nav.pop() }
         }
     }
@@ -420,15 +436,15 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
             Ghost(tr("+ Новая папка", "+ New folder"), Modifier.fillMaxWidth().padding(top = 8.dp), small = true) { sheet = null; nav.push(Screen.FolderEdit()) }
         }
         "tray" -> Sheet({ sheet = null }) {
-            Text(tr("Лоток", "Tray"), style = T.title)
-            Text(tr("Насколько срочно и насколько важно.", "How urgent and how important."), style = T.small)
+            Text(tr("Насколько важно?", "How important?"), style = T.title)
+            Text(tr("От этого зависит, что делать первым.", "This decides what comes first."), style = T.small)
             Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(Tray.HOT to (true to true), Tray.MAIN to (false to true), Tray.PASS to (true to false), Tray.BIN to (false to false)).forEach { (tr0, f) ->
                     val on = Tray.of(t) == tr0
                     Row(Modifier.fillMaxWidth().card(color = if (on) C.accSoft else null).tap { t = t.copy(urgent = f.first, important = f.second); sheet = null }.padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Pic(tr0.prop, 44.dp)
-                        Column(Modifier.padding(start = 10.dp)) { Text(tr0.title, style = T.bodyB); Text(tr0.hint, style = T.small) }
+                        Column(Modifier.padding(start = 10.dp)) { Text(trayPlain(tr0), style = T.bodyB); Text(trayHint(tr0), style = T.small) }
                     }
                 }
             }
@@ -572,6 +588,38 @@ private fun Sticker(icon: String, text: String, on: Boolean, color: Color, onCli
         Pic(icon, 24.dp, grey = !on)
         Text(text, style = T.smallB.copy(color = if (on) C.ink else C.mute), modifier = Modifier.padding(start = 5.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+}
+
+/**
+ * One question about the task as a line: a picture, the question small, the answer in bold under it – or, when nothing is set yet,
+ * a quiet suggestion of what to do («Без даты – выбрать день»). The whole line is a button.
+ */
+@Composable
+private fun Ask(icon: String, question: String, answer: String, on: Boolean, color: Color, unset: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().tap(onClick).padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(if (on) color.copy(alpha = .14f) else C.card), contentAlignment = Alignment.Center) { Pic(icon, 28.dp, grey = !on) }
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(question, style = T.tiny)
+            Text(if (on) answer else unset, style = if (on) T.bodyB else T.body.copy(color = C.mute), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text("›", style = T.h2.copy(color = C.mute))
+    }
+}
+
+/** What to do with such a task, in a few words. */
+fun trayHint(t: Tray) = when (t) {
+    Tray.HOT -> tr("сделать первым", "do it first")
+    Tray.MAIN -> tr("назначить день и спокойно сделать", "give it a day and do it calmly")
+    Tray.PASS -> tr("поручить кому-то или сделать быстро", "hand it off or do it quickly")
+    Tray.BIN -> tr("когда будет время – или выбросить", "when there's time – or drop it")
+}
+
+/** The Eisenhower tray in plain words. */
+fun trayPlain(t: Tray) = when (t) {
+    Tray.HOT -> tr("Срочно и важно", "Urgent and important")
+    Tray.MAIN -> tr("Важно, но не к спеху", "Important, not urgent")
+    Tray.PASS -> tr("Срочно, можно поручить", "Urgent, can hand off")
+    Tray.BIN -> tr("Не срочно и не важно", "Neither urgent nor important")
 }
 
 /** A small coloured label in the header. */
