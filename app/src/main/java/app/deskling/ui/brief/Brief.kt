@@ -462,7 +462,7 @@ private fun Week(b: Book, onNext: () -> Unit) {
     }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Stat("${b.honest.count { it >= b.week }}", tr("дней без перегруза", "days without overload"), "prop_candle", Modifier.weight(1f))
-        Stat(if (worked > 0) minsShort(worked) else "–", if (earned > 0) app.deskling.domain.fmt(earned) + " " + app.deskling.ui.time.moneySign(b) else tr("учтено времени", "time logged"), "ic_hourglass", Modifier.weight(1f))
+        Stat(if (worked > 0) minsShort(worked) else "–", if (earned > 0) app.deskling.ui.time.cash(b, earned) else tr("учтено времени", "time logged"), "ic_hourglass", Modifier.weight(1f))
     }
     // the days of the week, each with its stamps
     Row(Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(18.dp)).background(C.card).padding(vertical = 10.dp)) {

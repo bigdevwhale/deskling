@@ -363,7 +363,7 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(44.dp).clip(CircleShape).tap { back() }, contentAlignment = Alignment.Center) { Icon(Icons.BACK, C.ink, 22.dp) }
-                Text(if (old == null) tr("Новое дело", "New task") else dayTitle(b, dayOf(t.created)).let { tr("записано ", "written ") + it.lowercase() }, style = T.small, modifier = Modifier.weight(1f))
+                Text(if (old == null) tr("Новое дело", "New task") else dayTitle(b, dayOf(t.created)).let { tr("записано " + it.lowercase(), "written " + it) }, style = T.small, modifier = Modifier.weight(1f))
                 if (old != null) Box(Modifier.size(44.dp).clip(CircleShape).tap { del = true }, contentAlignment = Alignment.Center) { Icon(Icons.TRASH, C.mute, 20.dp) }
             }
             // the card on the desk, its folder's tab on top, the clerk looking over its edge

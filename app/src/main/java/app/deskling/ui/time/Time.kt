@@ -94,7 +94,9 @@ fun hrs(m: Int): String { val h = m / 60; val r = m % 60
 fun clock(ms: Long): String { val s = (ms / 1000).coerceAtLeast(0); return "${s / 3600}:${(s / 60 % 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}" }
 
 fun moneySign(b: Book) = b.s.money.ifBlank { if (Lang.ru) "₽" else "$" }
-fun money(b: Book, minutes: Int, rate: Int): String? = if (rate <= 0 || minutes <= 0) null else fmt((minutes * rate + 30) / 60) + " " + moneySign(b)
+/** An amount with its sign the way the language writes it: «1 200 ₽», «$1,200». */
+fun cash(b: Book, n: Int): String = moneySign(b).let { m -> if (Lang.ru || m == "₽" || m == "₸" || m == "₴") fmt(n) + " " + m else m + fmt(n) }
+fun money(b: Book, minutes: Int, rate: Int): String? = if (rate <= 0 || minutes <= 0) null else cash(b, (minutes * rate + 30) / 60)
 
 private val zone: ZoneId get() = ZoneId.systemDefault()
 private fun minOfDay(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).let { it.hour * 60 + it.minute }
@@ -264,7 +266,7 @@ private fun Dial(b: Book, byClient: List<Pair<Long, Int>>, total: Int, earned: I
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(hrs(total), style = T.big.copy(fontSize = 32.sp, lineHeight = 36.sp))
-            if (earned > 0) Text(fmt(earned) + " " + moneySign(b), style = T.h3.copy(color = C.ok))
+            if (earned > 0) Text(cash(b, earned), style = T.h3.copy(color = C.ok))
             else Text(tr("учтено", "logged"), style = T.small)
         }
     }
@@ -282,7 +284,7 @@ private fun ClientSheet(b: Book, folder: Long, l: List<Spent>, onEdit: (Spent) -
             Column(Modifier.padding(start = 12.dp)) {
                 Text(f?.title ?: tr("Без папки", "No folder"), style = T.h2)
                 Text(hrs(m) + (money(b, m, f?.rate ?: 0)?.let { " · $it" } ?: ""), style = T.bodyB.copy(color = tint))
-                if (f != null && f.rate > 0) Text(fmt(f.rate) + " " + moneySign(b) + tr(" в час", " an hour"), style = T.tiny)
+                if (f != null && f.rate > 0) Text(cash(b, f.rate) + tr(" в час", " an hour"), style = T.tiny)
             }
         }
         val ph = l.groupBy { it.phase.ifBlank { tr("без этапа", "no stage") } }.mapValues { (_, x) -> x.sumOf { b.mins(it) } }.entries.sortedByDescending { it.value }
