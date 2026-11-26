@@ -67,7 +67,7 @@ import java.time.LocalDate
 @Composable
 fun AllTasksScreen(b: Book, nav: Nav) {
     var pick by remember { mutableStateOf(false) }
-    val views = listOf(tr("Полки", "Shelves"), tr("По важности", "By importance"), tr("Доска", "Board"), tr("Месяц", "Month"), tr("Свободные часы", "Free hours"))
+    val views = listOf(tr("Списки", "Lists"), tr("По важности", "By importance"), tr("Доска", "Board"), tr("Месяц", "Month"), tr("Свободные часы", "Free hours"))
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(tr("Дела", "Tasks"), style = T.title, modifier = Modifier.weight(1f))
@@ -87,7 +87,7 @@ fun AllTasksScreen(b: Book, nav: Nav) {
     if (pick) app.deskling.ui.components.Sheet({ pick = false }) {
         Text(tr("Как показать дела", "How to show the tasks"), style = T.h2)
         Spacer(Modifier.height(8.dp))
-        listOf(Triple("ic_tray", views[0], tr("папки клиентов и полки: входящие, скоро, без даты…", "client folders and shelves: inbox, upcoming, anytime…")), Triple("prop_tray_hot", views[1], tr("что сделать сейчас, что запланировать, что поручить", "what to do now, plan, or hand off")),
+        listOf(Triple("ic_tray", views[0], tr("вкладки: входящие, сегодня, скоро… и фильтр по папкам", "tabs: inbox, today, upcoming… and a folder filter")), Triple("prop_tray_hot", views[1], tr("что сделать сейчас, что запланировать, что поручить", "what to do now, plan, or hand off")),
             Triple("ic_board", views[2], tr("ждёт · в работе · готово", "to do · doing · done")), Triple("ic_calendar", views[3], tr("дела на календаре", "tasks on a calendar")),
             Triple("prop_candle", views[4], tr("сколько свободных часов и влезает ли план", "free hours and whether the plan fits"))).forEachIndexed { i, (ic, t, sub) ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (i == nav.view) C.accSoft else Color.Transparent).tap { nav.view = i; pick = false }.padding(10.dp),

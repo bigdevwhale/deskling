@@ -51,10 +51,11 @@ fun introFor(top: Screen?, tab: Int): Intro? = when (top) {
                 "«Done» or swipe right – the next card comes up. «Later» or swipe left – it goes under the pile."),
             tr("Внизу – «Записать дело». Пишите как говорите: «позвонить заказчику в пятницу в 15:00» – дата и время поймутся сами.",
                 "At the bottom – «Jot down». Write the way you speak: «call the client on Friday at 3pm» – the date and time get understood.")))
-        1 -> Intro("i.tasks3", "folder", tr("Дела", "Tasks"), listOf(
-            tr("Сверху – папки клиентов и проектов, у каждой свой питомец. Нажми, чтобы открыть папку.", "On top – the client and project folders, each with its own pet. Tap to open one."),
-            tr("Ниже – полки: входящие, сегодня, скоро, без даты, жду ответа, отложено. Число – сколько там дел.",
-                "Below – the shelves: inbox, today, upcoming, anytime, waiting, put off. The number is how many tasks."),
+        1 -> Intro("i.tasks4", "folder", tr("Дела", "Tasks"), listOf(
+            tr("Сверху – питомцы папок. Нажми на питомца – останутся только дела этой папки, ещё раз – снова все.",
+                "On top – the folders' pets. Tap one to see only that folder's tasks, again to see all."),
+            tr("Ниже – вкладки: входящие, сегодня, скоро, без даты, жду ответа, отложено. Число – сколько там дел.",
+                "Below – tabs: inbox, today, upcoming, anytime, waiting, put off. The number is how many."),
             tr("Кнопка справа сверху показывает дела иначе: по важности, доской, на месяце или по свободным часам.",
                 "The button at the top right shows the tasks another way: by importance, as a board, on a month, or against your free hours.")))
         2 -> Intro("i.time3", "clockmaker", tr("Время", "Time"), listOf(

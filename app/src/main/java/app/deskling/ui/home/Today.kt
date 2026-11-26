@@ -60,6 +60,7 @@ import app.deskling.ui.Nav
 import app.deskling.ui.Screen
 import app.deskling.ui.art.Creature
 import app.deskling.ui.art.Pic
+import app.deskling.ui.art.Mini
 import app.deskling.ui.components.Icon
 import app.deskling.ui.components.Icons
 import app.deskling.ui.components.Page
@@ -267,55 +268,85 @@ fun shelves(b: Book) = listOf(
 )
 
 /**
- * «Дела» as a wooden cabinet, all on one screen: on the top board the folders' pets stand with their name plates (a red tag says how many
- * tasks are open); on the boards below stand the shelves as things – the inbox tray, the calendar, the letter, the drawer – each with its count.
- * A tap opens it. Under the cabinet, the nearest thing coming up.
+ * «Дела» as tabs with a filter: a row of the folders' pets on top (tap one – only its tasks; again – all), the lists as tabs
+ * with their counts under it (inbox, today, upcoming…), and the chosen list right below. Nothing to open, nothing to fold.
  */
 @Composable
 fun Shelves(b: Book, nav: Nav) {
-    val wood = C.wood; val wood2 = C.wood2; val back = C.card2
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(top = 6.dp, bottom = 20.dp)) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(wood).padding(7.dp).clip(RoundedCornerShape(10.dp)).background(back)) {
-            // the top board: the folders' pets
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 8.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    val all = shelves(b)
+    var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(if (b.inbox.isNotEmpty()) "inbox" else "today") }
+    var folder by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(-1L) }
+    fun inFolder(l: List<Task>) = if (folder < 0) l else l.filter { it.folderId == folder }
+    val sh = all.first { it.id == tab }
+    val list = inFolder(sh.tasks)
+    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            // the folders' pets: a filter
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PetFilter(null, tr("Все", "All"), C.ink, folder < 0, 0) { folder = -1 }
                 b.folders.filter { it.closed == 0L }.forEach { f ->
-                    val tint = Color(0xFF000000 or f.color)
                     val n = b.inFolder(f).count { it.open }
-                    val m = b.clerks.firstOrNull { it.folder?.id == f.id }
-                    Column(Modifier.width(84.dp).tap { nav.push(Screen.FolderPage(f.id)) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box {
-                            if (m == null || m.hatched) Creature(f.species, if (m != null) app.deskling.ui.art.frameOf(m.stage, b.mood(m)) else 2, 74.dp, shiny = f.shiny)
-                            else Pic(app.deskling.ui.art.eggOf(f.species), 54.dp, Modifier.padding(horizontal = 10.dp))
-                            if (n > 0) Text("$n", style = T.tiny.copy(color = Color.White, fontSize = 11.sp), textAlign = TextAlign.Center,
-                                modifier = Modifier.align(Alignment.TopEnd).clip(CircleShape).background(tint).padding(horizontal = 6.dp, vertical = 2.dp))
-                        }
-                        // the name plate, in the folder's colour
-                        Text(f.title, style = T.tiny.copy(color = Color.White, fontSize = 10.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp).clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp)).background(tint).padding(horizontal = 4.dp, vertical = 2.dp))
+                    PetFilter(f.species, f.title, Color(0xFF000000 or f.color), folder == f.id, n) { folder = if (folder == f.id) -1 else f.id }
+                }
+                Column(Modifier.width(64.dp).tap { nav.push(Screen.FolderEdit()) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(52.dp).clip(CircleShape).border(1.5.dp, C.line, CircleShape), contentAlignment = Alignment.Center) { Text("+", style = T.h2.copy(color = C.mute)) }
+                    Text(tr("папка", "folder"), style = T.tiny, modifier = Modifier.padding(top = 3.dp))
+                }
+            }
+        }
+        item {
+            // the lists as tabs, with how many in each (for the chosen folder)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                all.forEach { s0 ->
+                    val n = inFolder(s0.tasks).size
+                    val on = s0.id == tab
+                    val hot = s0.id == "inbox" && n > 0
+                    Row(Modifier.clip(RoundedCornerShape(50)).background(if (on) C.ink else C.card).tap { tab = s0.id }.padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Pic(s0.pic, 24.dp, alpha = if (n == 0 && !on) .45f else 1f)
+                        Text(" " + s0.title, style = T.smallB.copy(color = if (on) C.bg else if (n == 0) C.mute else C.ink), maxLines = 1)
+                        if (n > 0 && s0.id != "done") Text(" $n", style = T.smallB.copy(color = if (on) C.bg.copy(alpha = .7f) else if (hot) C.stamp else C.mute))
                     }
                 }
-                Column(Modifier.width(70.dp).height(92.dp).tap { nav.push(Screen.FolderEdit()) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Box(Modifier.size(40.dp).clip(CircleShape).border(1.5.dp, C.mute.copy(alpha = .5f), CircleShape), contentAlignment = Alignment.Center) { Text("+", style = T.h2.copy(color = C.mute)) }
-                    Text(tr("папка", "folder"), style = T.tiny, modifier = Modifier.padding(top = 4.dp))
-                }
             }
-            Board(wood, wood2)
-            // the boards below: the shelves as things, four to a board
-            shelves(b).chunked(4).forEach { row ->
-                Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 12.dp), verticalAlignment = Alignment.Bottom) {
-                    row.forEach { sh -> ShelfThing(sh, Modifier.weight(1f)) { nav.push(Screen.ShelfPage(sh.id)) } }
-                }
-                Board(wood, wood2)
+        }
+        if (tab == "inbox" && list.isNotEmpty()) item {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(14.dp)).background(C.stamp.copy(alpha = .1f)).tap { nav.push(Screen.Briefing) }
+                .padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Mini("secretary", 30.dp)
+                Text(tr("Разобрать по одному – куда что", "Sort them one by one"), style = T.smallB, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                Text("→", style = T.bodyB.copy(color = C.stamp))
             }
-            Spacer(Modifier.height(8.dp))
         }
-        // what comes next, in one line
-        val next = (b.soon + b.anytime).take(3)
-        if (next.isNotEmpty()) {
-            Text(tr("БЛИЖАЙШЕЕ", "COMING UP"), style = T.sec, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { next.forEach { t -> Slip(b, t, compact = true) { nav.push(Screen.TaskEdit(t.id)) } } }
+        if (list.isEmpty()) item {
+            Column(Modifier.fillMaxWidth().padding(top = 30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Creature(b.folderById[folder]?.species ?: "secretary", 2, 110.dp)
+                Text(when (tab) { "inbox" -> tr("Входящие пусты – всё разобрано.", "The inbox is empty – all sorted.")
+                    "today" -> tr("На сегодня здесь ничего.", "Nothing for today here.")
+                    "done" -> tr("Пока ничего не сделано.", "Nothing done yet.")
+                    else -> tr("Здесь пусто.", "Nothing here.") }, style = T.body.copy(color = C.mute), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+            }
         }
+        items(list.size) { i -> val t = list[i]
+            Box(Modifier.padding(horizontal = 16.dp)) { Slip(b, t, compact = tab == "done", showDay = tab != "today" || b.overdue(t)) { nav.push(Screen.TaskEdit(t.id)) } }
+        }
+    }
+}
+
+/** A folder's pet as a round filter button with its name under it, a tag with how many tasks are open. [kind] null – «all». */
+@Composable
+private fun PetFilter(kind: String?, title: String, tint: Color, on: Boolean, n: Int, onClick: () -> Unit) {
+    Column(Modifier.width(64.dp).tap(onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box {
+            Box(Modifier.size(52.dp).clip(CircleShape).background(if (on) tint.copy(alpha = .2f) else C.card).border(if (on) 2.5.dp else 0.dp, if (on) tint else Color.Transparent, CircleShape),
+                contentAlignment = Alignment.BottomCenter) {
+                if (kind != null) Mini(kind, 48.dp) else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Pic("ic_tray", 32.dp) }
+            }
+            if (n > 0) Text("$n", style = T.tiny.copy(color = Color.White, fontSize = 10.sp), modifier = Modifier.align(Alignment.TopEnd).clip(CircleShape).background(tint).padding(horizontal = 5.dp, vertical = 1.dp))
+        }
+        Text(title, style = T.tiny.copy(color = if (on) C.ink else C.mute, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 3.dp))
     }
 }
 
