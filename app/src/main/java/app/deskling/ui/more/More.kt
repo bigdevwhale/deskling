@@ -82,7 +82,6 @@ fun ShopPage(b: Book, nav: Nav) {
     Page(tr("Лавка", "Shop"), { nav.pop() }, action = {
         Row(Modifier.padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) { Pic("ic_clip", 26.dp); Text(fmt(b.clips), style = T.numS) }
     }) {
-        app.deskling.ui.brief.PagePic("banner_shop")
         val shown = if (trying != null) b.s.copy(items = b.s.items + trying!!) else b.s
         Office(Book(b.tasks, b.folders, shown, b.today, b.nowMin.coerceIn(10 * 60, 16 * 60)), Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(12.dp)))
         Text(tr("${Level.title(b.level)}, уровень ${b.level}", "${Level.title(b.level)}, level ${b.level}"), style = T.small, modifier = Modifier.padding(top = 6.dp, bottom = 10.dp))
@@ -120,10 +119,10 @@ fun SettingsPage(b: Book, nav: Nav) {
     val c = LocalContext.current.container
     var ctxAdd by remember { mutableStateOf(false) }
     Page(tr("Настройки", "Settings"), { nav.pop() }) {
-        Section(tr("Табель", "Timesheet"))
+        Section(tr("Мой день", "My day"))
         Tap("hourglass", tr("Сон, еда, дорога, отдых", "Sleep, meals, commute, rest"), tr("рабочие часы, встречи из календаря", "office hours, calendar meetings")) { nav.push(app.deskling.ui.Screen.Routine) }
         Section(tr("Учёт времени", "Time tracking"))
-        Text(tr("Знак валюты для ставок клиентов (ставка – в папке клиента)", "The currency sign for client rates (the rate is set in the client's folder)"), style = T.small)
+        Text(tr("Знак валюты. Ставку в час можно указать в папке – тогда часы посчитаются в деньги.", "The currency sign. Set an hourly rate in a folder and the hours turn into money."), style = T.small)
         val signs = listOf("₽", "$", "€", "£", "₸", "₴")
         FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val cur = app.deskling.ui.time.moneySign(b)
@@ -231,7 +230,7 @@ fun RoutinePage(b: Book, nav: Nav) {
     var block by remember { mutableStateOf(false) }
     fun put(n: Routine) { r = n; c.write { settings.update { it.copy(routine = n.copy(set = true)) } } }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> put(r.copy(calendar = ok)); if (!ok) c.say(tr("Без доступа календарь не прочитать", "Without access the calendar can't be read")) }
-    Page(tr("Табель", "Timesheet"), { nav.pop() }) {
+    Page(tr("Мой день", "My day"), { nav.pop() }) {
         Row(verticalAlignment = Alignment.Bottom) {
             Creature("clockmaker", 3, 80.dp)
             Text(tr("Сначала вычтем то, без чего никак, – останутся настоящие свободные часы.", "First we take out what can't be skipped – what's left are the real free hours."), style = T.handS, modifier = Modifier.padding(start = 6.dp, bottom = 10.dp))
@@ -244,13 +243,13 @@ fun RoutinePage(b: Book, nav: Nav) {
         Steps(tr("Дорога (в рабочие дни)", "Commute (workdays)"), mins(r.road), { put(r.copy(road = (r.road - 15).coerceAtLeast(0))) }) { put(r.copy(road = r.road + 15)) }
         Steps(tr("Отдых", "Rest"), mins(r.rest), { put(r.copy(rest = (r.rest - 15).coerceAtLeast(0))) }) { put(r.copy(rest = r.rest + 15)) }
         Steps(tr("Домашние дела", "Housework"), mins(r.chores), { put(r.copy(chores = (r.chores - 15).coerceAtLeast(0))) }) { put(r.copy(chores = r.chores + 15)) }
-        Steps(tr("Дело без оценки", "A task with no estimate"), minsShort(r.guess), { put(r.copy(guess = (r.guess - 15).coerceAtLeast(15))) }) { put(r.copy(guess = r.guess + 15)) }
+        Steps(tr("Дело без указанного времени", "A task with no time set"), minsShort(r.guess), { put(r.copy(guess = (r.guess - 15).coerceAtLeast(15))) }) { put(r.copy(guess = r.guess + 15)) }
         Text(SectionTitle(tr("Рабочие дни", "Workdays")), style = T.sec, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             (1..7).forEach { d -> Pill(dayShort(d - 1), d in r.workdays) { put(r.copy(workdays = if (d in r.workdays) r.workdays - d else r.workdays + d)) } }
         }
-        Steps(tr("Контора открывается", "The office opens"), hm(r.open), { put(r.copy(open = (r.open - 30).coerceAtLeast(5 * 60))) }) { put(r.copy(open = (r.open + 30).coerceAtMost(r.close - 60))) }
-        Steps(tr("Контора закрывается", "The office closes"), hm(r.close), { put(r.copy(close = (r.close - 30).coerceAtLeast(r.open + 60))) }) { put(r.copy(close = (r.close + 30).coerceAtMost(23 * 60 + 30))) }
+        Steps(tr("Начало рабочего дня", "The working day starts"), hm(r.open), { put(r.copy(open = (r.open - 30).coerceAtLeast(5 * 60))) }) { put(r.copy(open = (r.open + 30).coerceAtMost(r.close - 60))) }
+        Steps(tr("Конец рабочего дня", "The working day ends"), hm(r.close), { put(r.copy(close = (r.close - 30).coerceAtLeast(r.open + 60))) }) { put(r.copy(close = (r.close + 30).coerceAtMost(23 * 60 + 30))) }
         Text(tr("К открытию – утренний список и летучка. После закрытия Сторож гасит лампу; дела, сделанные позже, не дают бонуса «вовремя».",
             "At opening – the morning list and briefing. At closing the Watchman puts out the lamp; work done later earns no «on time» bonus."), style = T.tiny)
         Text(SectionTitle(tr("Постоянные дела", "Fixed blocks")), style = T.sec, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))

@@ -328,6 +328,8 @@ fun FolderPage(id: Long, b: Book, nav: Nav) {
     val open = tasks.filter { it.open }.sortedBy { if (it.day > 0) it.day else Long.MAX_VALUE }
     val done = tasks.filter { !it.open }.sortedByDescending { it.done }
     var closing by remember { mutableStateOf(false) }
+    var showDone by remember { mutableStateOf(false) }
+    val worked = b.spents.filter { it.folderId == id }.sumOf { b.mins(it) }
     Page(f.title, { nav.pop() }, action = {
         Box(Modifier.size(44.dp).clip(CircleShape).tap { nav.push(Screen.FolderEdit(id)) }, contentAlignment = Alignment.Center) { Icon(Icons.EDIT, C.ink, 20.dp) }
     }) {
@@ -339,6 +341,7 @@ fun FolderPage(id: Long, b: Book, nav: Nav) {
                 Text(if (m.hatched) Grow.name(m.stage) else tr("Вылупится с первым сделанным делом папки", "Hatches with the folder's first task done"), style = T.small)
                 if (f.closed > 0) Text(tr("Проект сдан ${fmtDay(f.closed)}", "Delivered on ${fmtDay(f.closed)}"), style = T.smallB.copy(color = C.stamp), modifier = Modifier.padding(top = 4.dp))
                 else Text(tr("${open.size} в работе · ${done.size} готово", "${open.size} open · ${done.size} done"), style = T.smallB, modifier = Modifier.padding(top = 4.dp))
+                if (worked > 0) Text("⏱ " + app.deskling.ui.time.hrs(worked) + (app.deskling.ui.time.money(b, worked, f.rate)?.let { " · $it" } ?: ""), style = T.small.copy(color = col))
             }
         }
         if (f.note.isNotBlank()) Text(f.note, style = T.hand, modifier = Modifier.padding(top = 10.dp))
@@ -347,7 +350,9 @@ fun FolderPage(id: Long, b: Book, nav: Nav) {
             Ghost(tr("Доска", "Board"), Modifier.weight(1f), small = true) { nav.boardFolder = id; nav.tab = 1; nav.view = 2; nav.stack.clear() }
         }
         if (open.isNotEmpty()) { Section(tr("В работе", "Open")); Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { open.forEach { t -> Slip(b, t) { nav.push(Screen.TaskEdit(t.id)) } } } }
-        if (done.isNotEmpty()) { Section(tr("Сделано · ${done.size}", "Done · ${done.size}")); Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { done.take(30).forEach { t -> Slip(b, t, compact = true) { nav.push(Screen.TaskEdit(t.id)) } } } }
+        if (done.isNotEmpty()) Text((if (showDone) "▾ " else "▸ ") + tr("Сделано: ${done.size}", "Done: ${done.size}"), style = T.bodyB.copy(color = C.mute),
+            modifier = Modifier.fillMaxWidth().padding(top = 14.dp).tap { showDone = !showDone }.padding(vertical = 8.dp))
+        if (done.isNotEmpty() && showDone) { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { done.take(30).forEach { t -> Slip(b, t, compact = true) { nav.push(Screen.TaskEdit(t.id)) } } } }
         if (open.isEmpty() && done.isEmpty()) Empty(tr("Папка пуста. Добавь дело или напиши «#${f.title}» в строке записи.", "The folder is empty. Add a task or write «#${f.title}» when jotting down."))
         Spacer(Modifier.height(16.dp))
         if (f.closed == 0L) Ghost(tr("Сдать проект", "Hand in the project"), Modifier.fillMaxWidth(), color = C.stamp) { closing = true }

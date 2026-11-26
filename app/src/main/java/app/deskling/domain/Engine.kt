@@ -63,12 +63,12 @@ class Member(val key: String, val kind: Kind, val name: String, val xp: Int, val
 
 /** The four trays on the desk: Eisenhower's matrix. */
 enum class Tray { HOT, MAIN, PASS, BIN;
-    val title get() = when (this) { HOT -> tr("Горит", "On fire"); MAIN -> tr("Главное", "What matters"); PASS -> tr("Поручить", "Hand off"); BIN -> tr("Мелочи", "Small stuff") }
+    val title get() = when (this) { HOT -> tr("Сейчас", "Now"); MAIN -> tr("В план", "Plan it"); PASS -> tr("Поручить", "Hand off"); BIN -> tr("Потом", "Later") }
     val hint get() = when (this) {
-        HOT -> tr("срочно и важно – сделать сейчас", "urgent and important – do it now")
-        MAIN -> tr("важно, не срочно – назначить день", "important, not urgent – give it a day")
-        PASS -> tr("срочно, не важно – поручить кому-то", "urgent, not important – hand it to someone")
-        BIN -> tr("не срочно и не важно – когда будет время, или выбросить", "neither – when there's time, or drop it")
+        HOT -> tr("срочно и важно", "urgent and important")
+        MAIN -> tr("важно, не срочно", "important, not urgent")
+        PASS -> tr("срочно, не важно", "urgent, not important")
+        BIN -> tr("не срочно и не важно", "neither urgent nor important")
     }
     val prop get() = when (this) { HOT -> "prop_tray_hot"; MAIN -> "prop_tray_main"; PASS -> "prop_tray_pass"; BIN -> "prop_basket" }
     companion object { fun of(t: Task) = when { t.urgent && t.important -> HOT; t.important -> MAIN; t.urgent -> PASS; else -> BIN } }

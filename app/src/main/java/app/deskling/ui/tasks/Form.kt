@@ -150,16 +150,16 @@ fun CaptureSheet(start: String, b: Book, nav: Nav, onClose: () -> Unit) {
         }
         if (text.isEmpty()) Text(tr("Пиши как говоришь – дату, время и #папку я пойму сама.", "Write the way you speak – I'll understand the date, time and #folder."),
             style = T.small, modifier = Modifier.padding(top = 6.dp, start = 4.dp))
-        // one row of quick taps: the day, the folder, how long, importance
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // quick taps, all in sight (nothing to scroll): the day on the first line, then the folder, how long, importance
+        FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             QuickBtn(null, tr("Сегодня", "Today"), d.day == b.today, Modifier, C.stamp) { oDay = b.today }
             QuickBtn(null, tr("Завтра", "Tomorrow"), d.day == b.today + 1, Modifier, C.stamp) { oDay = b.today + 1 }
             val other = d.day > b.today + 1 || d.time >= 0
             QuickBtn("calendar", if (other) listOfNotNull(if (d.day > b.today + 1) shortDay(b, d.day) else null, if (d.time >= 0) hm(d.time) else null).joinToString(", ")
-                else tr("Другой день…", "Another day…"), other, Modifier, C.stamp) { pick = "when" }
+                else tr("Другой день", "Another day"), other, Modifier, C.stamp) { pick = "when" }
             val fTitle = oFolder?.let { b.folderById[it]?.title } ?: d.folder.takeIf { it.isNotBlank() }
             QuickBtn("folder", fTitle ?: tr("Папка", "Folder"), fTitle != null, Modifier) { pick = "folder" }
-            QuickBtn("hourglass", if (d.estimate > 0) minsShort(d.estimate) else tr("Сколько займёт", "How long"), d.estimate > 0, Modifier) { pick = "est" }
+            QuickBtn("hourglass", if (d.estimate > 0) minsShort(d.estimate) else tr("Сколько", "How long"), d.estimate > 0, Modifier) { pick = "est" }
             QuickBtn(null, tr("★ Важное", "★ Important"), d.important, Modifier, C.gold) { oImp = !oImp }
         }
         // how it will be written down: a little card, and where it goes
@@ -745,17 +745,14 @@ private fun WhenSheet(b: Book, t: Task, mode: When, onChange: (Task) -> Unit, on
         When.DAY, When.DEADLINE -> {
             val sel = if (m == When.DAY) (if (until) maxOf(t.until, t.day) else t.day) else t.deadline
             fun set(d: Long) = onChange(if (m == When.DEADLINE) t.copy(deadline = d) else if (until) t.copy(until = maxOf(d, t.day)) else t.copy(day = d, until = if (t.trip) maxOf(t.until, d) else t.until))
+            var cal by remember { mutableStateOf(false) }
             FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // a day further off, once picked, stands first
+                if (sel > 0 && sel !in b.today..b.today + 6) DayTile(b, sel, true) { cal = true }
                 (0..6).forEach { i -> val d = b.today + i; DayTile(b, d, sel == d) { set(d) } }
+                MoreTile(tr("другой\nдень", "another\nday")) { cal = true }
             }
-            Column(Modifier.fillMaxWidth().padding(top = 10.dp).card().padding(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(36.dp).clip(CircleShape).tap { month = month.minusMonths(1) }, contentAlignment = Alignment.Center) { Icon(Icons.BACK, C.ink, 18.dp) }
-                    Text(monthName(month.monthValue).replaceFirstChar { it.uppercase() } + " ${month.year}", style = T.bodyB, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-                    Box(Modifier.size(36.dp).clip(CircleShape).tap { month = month.plusMonths(1) }, contentAlignment = Alignment.Center) { Icon(Icons.NEXT, C.ink, 18.dp) }
-                }
-                MonthGrid(b, month, sel) { set(it) }
-            }
+            if (cal) DatePick(b, if (sel > 0) sel else b.today) { d -> cal = false; if (d != null) set(d) }
             if (m == When.DAY) {
                 Text(tr("ВРЕМЯ", "TIME"), style = T.sec, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

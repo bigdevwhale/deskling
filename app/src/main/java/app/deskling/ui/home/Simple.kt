@@ -67,7 +67,7 @@ import java.time.LocalDate
 @Composable
 fun AllTasksScreen(b: Book, nav: Nav) {
     var pick by remember { mutableStateOf(false) }
-    val views = listOf(tr("Полки", "Shelves"), tr("Лотки", "Trays"), tr("Доска", "Board"), tr("Месяц", "Month"), tr("Табель", "Timesheet"))
+    val views = listOf(tr("Полки", "Shelves"), tr("По важности", "By importance"), tr("Доска", "Board"), tr("Месяц", "Month"), tr("Свободные часы", "Free hours"))
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(tr("Дела", "Tasks"), style = T.title, modifier = Modifier.weight(1f))
@@ -79,14 +79,15 @@ fun AllTasksScreen(b: Book, nav: Nav) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (nav.view) {
                 0 -> Shelves(b, nav)
-                else -> app.deskling.ui.desk.DeskView(b, nav, nav.view - 1)
+                // the views of «Дела»: 1 by importance, 2 the board, 3 the month, 4 the free hours (DeskView numbers them its own way)
+                else -> app.deskling.ui.desk.DeskView(b, nav, when (nav.view) { 1 -> 0; 2 -> 1; 3 -> 3; else -> 2 })
             }
         }
     }
     if (pick) app.deskling.ui.components.Sheet({ pick = false }) {
         Text(tr("Как показать дела", "How to show the tasks"), style = T.h2)
         Spacer(Modifier.height(8.dp))
-        listOf(Triple("ic_tray", views[0], tr("папки клиентов и полки: входящие, скоро, без даты…", "client folders and shelves: inbox, upcoming, anytime…")), Triple("prop_tray_hot", views[1], tr("срочно и важно – матрица Эйзенхауэра", "urgent and important – Eisenhower")),
+        listOf(Triple("ic_tray", views[0], tr("папки клиентов и полки: входящие, скоро, без даты…", "client folders and shelves: inbox, upcoming, anytime…")), Triple("prop_tray_hot", views[1], tr("что сделать сейчас, что запланировать, что поручить", "what to do now, plan, or hand off")),
             Triple("ic_board", views[2], tr("ждёт · в работе · готово", "to do · doing · done")), Triple("ic_calendar", views[3], tr("дела на календаре", "tasks on a calendar")),
             Triple("prop_candle", views[4], tr("сколько свободных часов и влезает ли план", "free hours and whether the plan fits"))).forEachIndexed { i, (ic, t, sub) ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (i == nav.view) C.accSoft else Color.Transparent).tap { nav.view = i; pick = false }.padding(10.dp),
