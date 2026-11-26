@@ -154,8 +154,10 @@ fun TimerBar(b: Book, nav: Nav, modifier: Modifier = Modifier) {
 @Composable
 fun TimeScreen(b: Book, nav: Nav) {
     val ctx = LocalContext.current
+    val c0 = ctx.container
     var period by rememberSaveable { mutableStateOf(1) }
     var start by remember { mutableStateOf(false) }
+    LaunchedEffect(nav.timePick) { if (nav.timePick) { start = true; nav.timePick = false } }
     var edit by remember { mutableStateOf<Spent?>(null) }
     var client by remember { mutableStateOf<Long?>(null) }
     var log by remember { mutableStateOf(false) }
@@ -193,10 +195,15 @@ fun TimeScreen(b: Book, nav: Nav) {
             }
         } else Text(tr("За этот срок ничего не засекали.", "Nothing timed in this period."), style = T.body.copy(color = C.mute), textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
-        Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            if (list.isNotEmpty()) Text(tr("Журнал", "Log") + " · ${list.size}", style = T.smallB.copy(color = C.acc), modifier = Modifier.tap { log = true }.padding(6.dp))
-            Text(tr("+ вручную", "+ by hand"), style = T.smallB.copy(color = C.acc), modifier = Modifier.tap { edit = Spent(start = msAt(b.today, 10 * 60), end = msAt(b.today, 11 * 60)) }.padding(6.dp))
-            if (list.isNotEmpty()) Text(tr("Таблица CSV", "CSV table"), style = T.smallB.copy(color = C.acc), modifier = Modifier.tap { shareCsv(ctx, b, list) }.padding(6.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Door("ic_ledger", tr("Журнал", "Log"), if (list.isNotEmpty()) "${list.size}" else null, Modifier.weight(1f)) { log = true }
+            Door("ic_hourglass", tr("Добавить", "Add"), tr("вручную", "by hand"), Modifier.weight(1f)) { edit = Spent(start = msAt(b.today, 10 * 60), end = msAt(b.today, 11 * 60)) }
+            Door("ic_scroll", tr("Таблица", "Table"), "CSV", Modifier.weight(1f)) { if (list.isNotEmpty()) shareCsv(ctx, b, list) else c0.say(tr("За этот срок нет записей", "No entries in this period")) }
+        }
+        // the last few entries, right here; the whole log is behind «Журнал»
+        if (list.isNotEmpty()) {
+            Text(tr("ПОСЛЕДНИЕ ЗАПИСИ", "LATEST ENTRIES"), style = T.sec, modifier = Modifier.padding(top = 18.dp, bottom = 6.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { list.sortedByDescending { it.start }.take(3).forEach { sp -> LogRow(b, sp) { edit = sp } } }
         }
     }
     if (start) StartSheet(b, null) { start = false }
@@ -207,6 +214,16 @@ fun TimeScreen(b: Book, nav: Nav) {
         LogList(b, list) { log = false; edit = it }
     }
     edit?.let { sp -> SpentSheet(b, sp) { edit = null } }
+}
+
+/** A button of the tab: a picture, a word, a small note. */
+@Composable
+private fun Door(pic: String, title: String, note: String?, modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(C.card).tap(onClick).padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        app.deskling.ui.art.Pic(pic, 32.dp)
+        Text(title, style = T.smallB, modifier = Modifier.padding(top = 4.dp))
+        if (note != null) Text(note, style = T.tiny)
+    }
 }
 
 /** The clock face: a ring of the period's hours, an arc per client with the pet on it; the total and the money in the middle. */
@@ -402,42 +419,66 @@ fun PetChip(kind: String, text: String, on: Boolean, color: Color, onClick: () -
 }
 
 /**
- * What to time: a task of today (its client comes with it) or just a client, and the stage of the job.
- * With [running] given it switches: the same task with a new stage only renames the running stretch.
+ * What to time, in one tap: find the task by a few letters or pick it from the list (today's first, then what is in work and coming up) –
+ * a tap starts the clock at once. The stage can be marked before that (or later, on the running clock). Below – work with no task:
+ * just a folder, or nothing at all. With [running] given the same sheet switches to another task, and a stage tap renames the running stretch.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StartSheet(b: Book, running: Spent?, preset: Task? = null, onClose: () -> Unit) {
     val c = LocalContext.current.container
-    var task by remember { mutableStateOf(preset?.id ?: running?.taskId ?: 0L) }
-    var folder by remember { mutableStateOf(preset?.folderId ?: running?.folderId ?: 0L) }
+    var q by remember { mutableStateOf("") }
     var phase by remember { mutableStateOf(running?.phase ?: "") }
-    val tasks = (listOfNotNull(b.byId[task]) + b.todayList + b.open.filter { it.stage == 1 } + b.soon.take(4)).filter { it.open && !it.trip }.distinctBy { it.id }.take(10)
+    var own by remember { mutableStateOf(false) }
+    val folder = running?.folderId ?: preset?.folderId ?: 0L
+    val pool = b.open.filter { !it.trip && !it.inbox }
+    val tasks = if (q.isBlank()) (listOfNotNull(preset) + b.todayList + pool.filter { it.stage == 1 } + b.soon + b.anytime).filter { !it.trip }.distinctBy { it.id }.take(8)
+        else b.open.filter { !it.trip && it.title.contains(q.trim(), true) }.take(20)
+    fun start(t: Task?, f: Long) {
+        c.write {
+            if (running != null && running.taskId == (t?.id ?: 0L) && running.folderId == f) saveSpent(running.copy(phase = phase.trim()))
+            else startTimer(t, f, phase.trim())
+        }
+        onClose()
+    }
     Sheet(onClose) {
-        Text(if (running != null) tr("Что сейчас делаешь?", "What are you on now?") else tr("Что засекаем?", "What are we timing?"), style = T.h2)
-        Text(tr("ДЕЛО", "TASK"), style = T.sec, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            PetChip("clockmaker", tr("без дела", "no task"), task == 0L, C.acc) { task = 0 }
-            tasks.forEach { t -> PetChip(b.folderOf(t)?.species ?: "secretary", t.title.take(28), task == t.id, folderTint(b.folderOf(t))) { task = t.id; folder = t.folderId } }
-        }
-        Text(tr("ПАПКА: КЛИЕНТ ИЛИ ПРОЕКТ (НЕОБЯЗАТЕЛЬНО)", "FOLDER: CLIENT OR PROJECT (OPTIONAL)"), style = T.sec, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            PetChip("clockmaker", tr("без папки", "none"), folder == 0L, C.acc) { folder = 0 }
-            b.folders.filter { it.closed == 0L }.forEach { f -> PetChip(f.species, f.title, folder == f.id, folderTint(f)) { folder = f.id } }
-        }
-        Text(tr("ЭТАП (НЕОБЯЗАТЕЛЬНО)", "STAGE (OPTIONAL)"), style = T.sec, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            phaseChoices(b, folder).forEach { p -> Pill(p, phase == p) { phase = if (phase == p) "" else p } }
-        }
-        Field(phase, { phase = it }, tr("или свой этап: «макет», «вёрстка»…", "or your own: «mockup», «layout»…"), Modifier.fillMaxWidth().padding(top = 8.dp))
-        Spacer(Modifier.height(16.dp))
-        Btn(if (running != null) tr("Переключить", "Switch") else tr("▶  Засечь", "▶  Start"), Modifier.fillMaxWidth(), color = C.ok, ink = Color.White) {
-            val t = b.byId[task]
-            c.write {
-                if (running != null && running.taskId == task && running.folderId == folder) saveSpent(running.copy(phase = phase.trim()))
-                else startTimer(t, folder, phase.trim())
+        Text(if (running != null) tr("На что переключиться?", "Switch to what?") else tr("Что засекаем?", "What are we timing?"), style = T.h2)
+        Text(tr("Нажми на дело – часы пойдут сразу.", "Tap a task – the clock starts at once."), style = T.small)
+        Field(q, { q = it }, tr("Найти дело по названию…", "Find a task by its name…"), Modifier.fillMaxWidth().padding(top = 10.dp))
+        // the stage, if you keep them: marked before the tap; on a running clock it renames the stretch at once
+        Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Этап:", "Stage:"), style = T.smallB.copy(color = C.mute))
+            phaseChoices(b, folder).take(6).forEach { ph ->
+                Pill(ph, phase == ph) { phase = if (phase == ph) "" else ph; if (running != null) c.write { saveSpent(running.copy(phase = phase)) } }
             }
-            onClose()
+            Pill(tr("свой…", "own…"), own) { own = !own }
+        }
+        if (own) Field(phase, { phase = it }, tr("свой этап: «макет», «вёрстка»…", "your own: «mockup», «layout»…"), Modifier.fillMaxWidth().padding(top = 6.dp))
+        Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (tasks.isEmpty()) Text(if (q.isBlank()) tr("Открытых дел нет – можно засечь просто работу, ниже.", "No open tasks – time plain work, below.")
+                else tr("Такого дела нет.", "No such task."), style = T.body.copy(color = C.mute), modifier = Modifier.padding(vertical = 8.dp))
+            tasks.forEach { t ->
+                val f = b.folderOf(t)
+                val tint = folderTint(f)
+                val now = running?.taskId == t.id
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (now) tint.copy(alpha = .14f) else C.card).tap { start(t, t.folderId) }
+                    .padding(start = 6.dp, end = 10.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(38.dp).clip(CircleShape).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) { Mini(f?.species ?: "secretary", 36.dp) }
+                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                        Text(t.title, style = T.bodyB, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(listOfNotNull(f?.title, when { now -> tr("идёт сейчас", "running now"); b.onToday(t) -> tr("сегодня", "today"); else -> null },
+                            b.spentOn(t).takeIf { it > 0 }?.let { tr("уже ", "so far ") + hrs(it) }).joinToString(" · ").ifEmpty { tr("без папки", "no folder") },
+                            style = T.tiny, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Box(Modifier.size(34.dp).clip(CircleShape).background(C.ok), contentAlignment = Alignment.Center) { Text("▶", style = T.smallB.copy(color = Color.White)) }
+                }
+            }
+        }
+        // work that is no task: a folder, or nothing
+        Text(tr("ИЛИ БЕЗ ДЕЛА – ПРОСТО РАБОТА", "OR NO TASK – JUST WORK"), style = T.sec, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            PetChip("clockmaker", tr("▶ просто работа", "▶ just work"), false, C.acc) { start(null, 0) }
+            b.folders.filter { it.closed == 0L }.forEach { f -> PetChip(f.species, "▶ " + f.title, false, folderTint(f)) { start(null, f.id) } }
         }
     }
 }

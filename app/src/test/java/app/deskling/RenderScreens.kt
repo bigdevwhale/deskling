@@ -62,7 +62,7 @@ class RenderScreens {
         val line = if (en) "Call Peters on Friday at 3pm #Northern ~30m" else "Позвонить Петрову в пятницу в 15:00 #Северный ~30м"
         val shots = listOf(
             "1-today" to (0 to null), "2-tasks" to (1 to null), "3-trays" to (1 to "tool:0"), "3b-board" to (1 to "tool:1"), "3c-month" to (1 to "tool:2"), "3d-timesheet" to (1 to "tool:3"),
-            "4-office" to (3 to null), "4b-staff" to (3 to "staff"), "4t-time" to (2 to null), "5-task" to (0 to "task:${frog.id}"), "5b-trip" to (0 to "task:${trip.id}"), "6-capture" to (0 to "capture:$line"),
+            "4-office" to (3 to null), "4b-staff" to (3 to "staff"), "4t-time" to (2 to null), "4u-timepick" to (2 to "timepick"), "5-task" to (0 to "task:${frog.id}"), "5b-trip" to (0 to "task:${trip.id}"), "6-capture" to (0 to "capture:$line"),
             "7-brief" to (3 to "brief"), "8-review" to (3 to "review"), "9-folder" to (1 to "folder:${folders[0].id}"), "10-member" to (3 to "member:post:secretary"),
             "11-shop" to (3 to "shop"), "12-settings" to (0 to "settings"), "13-routine" to (0 to "routine"), "14-share" to (3 to "share"),
             "17-when" to (0 to "task:${frog.id}:when"),

@@ -103,6 +103,8 @@ class Nav {
     var capture by mutableStateOf<String?>(null)
     /** The report shelf. */
     var share by mutableStateOf(false)
+    /** Open «Что засекаем?» on the Время tab (a screenshot route). */
+    var timePick by mutableStateOf(false)
     fun push(s: Screen) { stack.add(s) }
     fun pop() { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) }
     fun replace(s: Screen) { pop(); push(s) }
@@ -133,7 +135,7 @@ fun Root(s: Settings) {
         when (val o = Start.open) {
             null -> {}
             "shop" -> nav.push(Screen.Shop); "settings" -> nav.push(Screen.Settings); "routine" -> nav.push(Screen.Routine)
-            "staff" -> nav.push(Screen.Staff); "brief" -> nav.push(Screen.Briefing); "review" -> nav.push(Screen.Review); "share" -> nav.share = true; "capture" -> nav.capture = ""; "time" -> { nav.stack.clear(); nav.tab = 2 }
+            "staff" -> nav.push(Screen.Staff); "brief" -> nav.push(Screen.Briefing); "review" -> nav.push(Screen.Review); "share" -> nav.share = true; "capture" -> nav.capture = ""; "time" -> { nav.stack.clear(); nav.tab = 2 }; "timepick" -> { nav.tab = 2; nav.timePick = true }
             else -> when {
                 o.startsWith("task:") -> o.drop(5).split(":").let { p -> nav.push(Screen.TaskEdit(p[0].toLongOrNull() ?: 0, sheet = p.getOrNull(1))) }
                 o.startsWith("folder:") -> nav.push(Screen.FolderPage(o.drop(7).toLongOrNull() ?: q.f.firstOrNull()?.id ?: 0))

@@ -267,58 +267,82 @@ fun shelves(b: Book) = listOf(
 )
 
 /**
- * «Дела» at a glance, without a long list: the clients' folders as their pets in a row, and the shelves as tiles –
- * a picture, how many, the first thing on it. A tap opens that shelf.
+ * «Дела» as a wooden cabinet, all on one screen: on the top board the folders' pets stand with their name plates (a red tag says how many
+ * tasks are open); on the boards below stand the shelves as things – the inbox tray, the calendar, the letter, the drawer – each with its count.
+ * A tap opens it. Under the cabinet, the nearest thing coming up.
  */
 @Composable
 fun Shelves(b: Book, nav: Nav) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 20.dp)) {
-        Text(tr("ПАПКИ", "FOLDERS"), style = T.sec, modifier = Modifier.padding(bottom = 8.dp))
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            b.folders.filter { it.closed == 0L }.forEach { f ->
-                val tint = Color(0xFF000000 or f.color)
-                val n = b.inFolder(f).count { it.open }
-                Column(Modifier.width(92.dp).clip(RoundedCornerShape(18.dp)).background(C.card).tap { nav.push(Screen.FolderPage(f.id)) }.padding(vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(60.dp).clip(CircleShape).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) { Creature(f.species, 2, 58.dp) }
-                    Text(f.title, style = T.smallB, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, start = 6.dp, end = 6.dp))
-                    Text(if (n > 0) tr("$n в работе", "$n open") else tr("пусто", "empty"), style = T.tiny.copy(color = tint))
+    val wood = C.wood; val wood2 = C.wood2; val back = C.card2
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(top = 6.dp, bottom = 20.dp)) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(wood).padding(7.dp).clip(RoundedCornerShape(10.dp)).background(back)) {
+            // the top board: the folders' pets
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 8.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                b.folders.filter { it.closed == 0L }.forEach { f ->
+                    val tint = Color(0xFF000000 or f.color)
+                    val n = b.inFolder(f).count { it.open }
+                    val m = b.clerks.firstOrNull { it.folder?.id == f.id }
+                    Column(Modifier.width(84.dp).tap { nav.push(Screen.FolderPage(f.id)) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box {
+                            if (m == null || m.hatched) Creature(f.species, if (m != null) app.deskling.ui.art.frameOf(m.stage, b.mood(m)) else 2, 74.dp, shiny = f.shiny)
+                            else Pic(app.deskling.ui.art.eggOf(f.species), 54.dp, Modifier.padding(horizontal = 10.dp))
+                            if (n > 0) Text("$n", style = T.tiny.copy(color = Color.White, fontSize = 11.sp), textAlign = TextAlign.Center,
+                                modifier = Modifier.align(Alignment.TopEnd).clip(CircleShape).background(tint).padding(horizontal = 6.dp, vertical = 2.dp))
+                        }
+                        // the name plate, in the folder's colour
+                        Text(f.title, style = T.tiny.copy(color = Color.White, fontSize = 10.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp).clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp)).background(tint).padding(horizontal = 4.dp, vertical = 2.dp))
+                    }
+                }
+                Column(Modifier.width(70.dp).height(92.dp).tap { nav.push(Screen.FolderEdit()) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Box(Modifier.size(40.dp).clip(CircleShape).border(1.5.dp, C.mute.copy(alpha = .5f), CircleShape), contentAlignment = Alignment.Center) { Text("+", style = T.h2.copy(color = C.mute)) }
+                    Text(tr("папка", "folder"), style = T.tiny, modifier = Modifier.padding(top = 4.dp))
                 }
             }
-            Column(Modifier.width(92.dp).height(122.dp).clip(RoundedCornerShape(18.dp)).border(1.5.dp, C.line, RoundedCornerShape(18.dp)).tap { nav.push(Screen.FolderEdit()) },
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Text("+", style = T.title.copy(color = C.mute))
-                Text(tr("новая", "new"), style = T.smallB.copy(color = C.mute))
+            Board(wood, wood2)
+            // the boards below: the shelves as things, four to a board
+            shelves(b).chunked(4).forEach { row ->
+                Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 12.dp), verticalAlignment = Alignment.Bottom) {
+                    row.forEach { sh -> ShelfThing(sh, Modifier.weight(1f)) { nav.push(Screen.ShelfPage(sh.id)) } }
+                }
+                Board(wood, wood2)
             }
+            Spacer(Modifier.height(8.dp))
         }
-        Text(tr("ПОЛКИ", "SHELVES"), style = T.sec, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
-        shelves(b).chunked(2).forEach { row ->
-            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { sh -> ShelfTile(b, sh, Modifier.weight(1f)) { nav.push(Screen.ShelfPage(sh.id)) } }
-            }
+        // what comes next, in one line
+        val next = (b.soon + b.anytime).take(3)
+        if (next.isNotEmpty()) {
+            Text(tr("БЛИЖАЙШЕЕ", "COMING UP"), style = T.sec, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { next.forEach { t -> Slip(b, t, compact = true) { nav.push(Screen.TaskEdit(t.id)) } } }
         }
     }
 }
 
+/** A board of the cabinet: a strip of oak with a lighter edge and a shadow under it. */
 @Composable
-private fun ShelfTile(b: Book, sh: Shelf, modifier: Modifier, onClick: () -> Unit) {
+private fun Board(wood: Color, wood2: Color) {
+    Box(Modifier.fillMaxWidth().height(12.dp).drawBehind {
+        drawRect(wood, Offset.Zero, Size(size.width, 8.dp.toPx()))
+        drawRect(wood2, Offset(0f, 0f), Size(size.width, 2.dp.toPx()))
+        drawRect(Brush.verticalGradient(listOf(Color(0x33000000), Color.Transparent), 8.dp.toPx(), size.height), Offset(0f, 8.dp.toPx()), Size(size.width, 4.dp.toPx()))
+    })
+}
+
+/** A shelf as a thing standing on a board: its picture, a tag with how many tasks, its name under it. */
+@Composable
+private fun ShelfThing(sh: Shelf, modifier: Modifier, onClick: () -> Unit) {
     val n = sh.tasks.size
     val hot = sh.id == "inbox" && n > 0
-    val shadow = C.shadow
-    Column(modifier.height(118.dp).drawBehind { drawRoundRect(shadow, Offset(0f, 2.dp.toPx()), size, CornerRadius(18.dp.toPx())) }
-        .clip(RoundedCornerShape(18.dp)).background(if (hot) C.stamp.copy(alpha = .1f).compositeOver(C.card) else C.card).tap(onClick).padding(12.dp)) {
-        Row(verticalAlignment = Alignment.Top) {
-            Pic(sh.pic, 38.dp, alpha = if (n == 0) .45f else 1f)
-            Spacer(Modifier.weight(1f))
-            if (sh.id != "done") Text("$n", style = T.num.copy(fontSize = 26.sp, color = if (hot) C.stamp else if (n == 0) C.mute else C.ink))
+    Column(modifier.tap(onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(sh.title, style = T.tiny.copy(color = if (n == 0) C.mute else C.ink, fontSize = 10.5.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
+        Box(Modifier.padding(top = 2.dp)) {
+            Pic(sh.pic, 54.dp, alpha = if (n == 0) .4f else 1f)
+            if (n > 0 && sh.id != "done") Text("$n", style = T.tiny.copy(color = Color.White, fontSize = 11.sp), textAlign = TextAlign.Center,
+                modifier = Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-2).dp).clip(CircleShape).background(if (hot) C.stamp else C.ink.copy(alpha = .75f)).padding(horizontal = 6.dp, vertical = 2.dp))
         }
-        Spacer(Modifier.weight(1f))
-        Text(sh.title, style = T.bodyB)
-        Text(sh.tasks.firstOrNull()?.title ?: tr("пусто", "empty"), style = T.tiny, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
-
-private fun Color.compositeOver(bg: Color) = Color(red * alpha + bg.red * (1 - alpha), green * alpha + bg.green * (1 - alpha), blue * alpha + bg.blue * (1 - alpha))
 
 /** One shelf, opened: its tasks as slips. */
 @Composable
