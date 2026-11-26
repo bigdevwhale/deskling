@@ -21,6 +21,7 @@ object DemoSeed {
         if (c.dao.taskList().isNotEmpty() || c.dao.folderList().isNotEmpty()) return
         val ru = Lang.ru
         fun s(r: String, e: String) = if (ru) r else e
+        fun s(r: Int, e: Int) = if (ru) r else e
         val t = c.clock()
         val rnd = Random(11)
         val z = ZoneId.systemDefault()
@@ -110,15 +111,45 @@ object DemoSeed {
             open(s("Обновить резюме", "Update the CV"), est = 60),
         )
         c.dao.insertTasks(all)
+        // the stopwatch: two months of timed work for the clients, with stages and rates, and the call being timed right now
+        val rates = mapOf("stamp" to s(2500, 40), "telegram" to s(3000, 50), "envelope" to s(1800, 30))
+        c.dao.folderList().forEach { f -> rates[f.species]?.let { c.dao.update(f.copy(rate = it)) } }
+        val phases = mapOf(
+            "stamp" to listOf(s("Выезд", "Site visit"), s("Замеры", "Measuring"), s("Заключение", "Report")),
+            "ledger" to listOf(s("Таблицы", "Sheets"), s("Сверка", "Reconciling"), s("Графики", "Charts")),
+            "telegram" to listOf(s("Созвон", "Call"), s("Переписка", "Email"), s("Смета", "Estimate")),
+            "envelope" to listOf(s("Слайды", "Slides"), s("Тезисы", "Abstract")),
+            "seal" to listOf(s("Договоры", "Contracts"), s("Записка", "Memo")))
+        val saved = c.dao.taskList()
+        val nowMin = c.minute()
+        val spents = ArrayList<Spent>()
+        for (back in 60 downTo 0) {
+            val d = t - back
+            if (LocalDate.ofEpochDay(d).dayOfWeek.value >= 6) continue
+            var at = 9 * 60 + 10 + rnd.nextInt(30)
+            val n = if (back == 0) 2 else 2 + rnd.nextInt(3)
+            repeat(n) {
+                val f = folders.filter { back <= it.since && (it.closed == 0 || back > it.closed) }.randomOrNull(rnd)
+                val fId = f?.let { fid[it.species] } ?: 0L
+                val len = listOf(25, 40, 45, 60, 75, 90, 120, 150)[rnd.nextInt(8)]
+                if (back == 0 && at + len > nowMin - 30) return@repeat
+                val task = saved.filter { it.folderId == fId && fId > 0 && (it.doneDay == d || (it.open && it.created <= ms(d, 0))) }.randomOrNull(rnd)
+                spents += Spent(taskId = task?.id ?: 0, folderId = fId, phase = f?.let { phases[it.species]?.random(rnd) } ?: "", start = ms(d, at), end = ms(d, at + len))
+                at += len + 10 + rnd.nextInt(50)
+            }
+        }
+        val call = saved.first { it.frog == t }
+        spents += Spent(taskId = call.id, folderId = call.folderId, phase = s("Созвон", "Call"), start = ms(t, nowMin - 24) - 17_000L)
+        c.dao.insertSpents(spents)
         // what was already celebrated, so the demo opens on the office, not on a pile of news
         val briefs = (1..90).map { t - it }.filter { LocalDate.ofEpochDay(it).dayOfWeek.value < 6 && rnd.nextInt(5) > 0 }.toSet() + t
         val reviews = (1..12).map { weekStart(t) - it * 7L }.filter { rnd.nextInt(4) > 0 }.toSet()
         c.settings.update { it.copy(briefs = briefs, reviews = reviews, routine = it.routine.copy(set = true, blocks = listOf(Block(s("Бассейн", "Swimming"), 19 * 60, 20 * 60 + 30, setOf(2, 4))))) }
-        val b = Book(c.dao.taskList(), c.dao.folderList(), c.settings.now(), t, 11 * 60)
+        val b = Book(c.dao.taskList(), c.dao.folderList(), c.settings.now(), t, c.minute(), spents = c.dao.spentList(), nowMs = c.nowMs() + 3_600_000L)
         c.settings.update { st ->
             st.copy(onboarded = true, fem = ru, items = setOf("ficus", "lamp", "globe", "clock", "cabinet", "lights", "samovar"), spent = 600,
                 ranks = b.staff.associate { it.key to it.stage }, stamps = Stamps.earned(b).map { it.id }.toSet(),
-                seen = setOf("i.today", "i.tasks2", "i.office", "i.task", "i.brief", "i.review"), bonus = 180)
+                seen = setOf("i.today", "i.tasks2", "i.time", "i.office", "i.task", "i.brief", "i.review"), bonus = 180)
         }
     }
 }

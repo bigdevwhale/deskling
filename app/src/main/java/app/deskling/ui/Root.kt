@@ -89,7 +89,7 @@ sealed class Screen {
 
 class Nav {
     var tab by mutableIntStateOf(0)
-    /** The Стол tab's tool: 0 trays, 1 board, 2 timesheet, 3 month. */
+    /** The tabs: 0 Сегодня, 1 Дела, 2 Время, 3 Контора. Legacy: the Стол tool: 0 trays, 1 board, 2 timesheet, 3 month. */
     var tool by mutableIntStateOf(0)
     /** The Дела tab's list. */
     var list by mutableStateOf("today")
@@ -107,13 +107,13 @@ class Nav {
     fun replace(s: Screen) { pop(); push(s) }
 }
 
-private data class All(val t: List<Task>, val f: List<Folder>)
+private data class All(val t: List<Task>, val f: List<Folder>, val sp: List<app.deskling.data.Spent>)
 
 @Composable
 fun Root(s: Settings) {
     val c = LocalContext.current.container
     val ctx = LocalContext.current
-    val all by remember { combine(c.dao.tasks(), c.dao.folders()) { t, f -> All(t, f) } }.collectAsState(initial = null)
+    val all by remember { combine(c.dao.tasks(), c.dao.folders(), c.dao.spents()) { t, f, sp -> All(t, f, sp) } }.collectAsState(initial = null)
     val q = all ?: return
     // the minute hand: the office follows the time even with nothing written
     var tick by remember { mutableIntStateOf(0) }
@@ -123,7 +123,7 @@ fun Root(s: Settings) {
     LaunchedEffect(s.routine.calendar, c.clock(), tick / 30) {
         events = if (s.routine.calendar && Cal.allowed(ctx)) withContext(Dispatchers.IO) { Cal.events(ctx, c.clock() - 7, c.clock() + 45) } else emptyMap()
     }
-    val b = remember(s, q, tick, events) { Book(q.t, q.f, s, c.clock(), c.minute(), events) }
+    val b = remember(s, q, tick, events) { Book(q.t, q.f, s, c.clock(), c.minute(), events, q.sp, c.nowMs()) }
     val nav = remember { Nav().apply { tab = Start.tab } }
     var note by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { c.news.collect { note = it; delay(2600); note = null } }
@@ -132,7 +132,7 @@ fun Root(s: Settings) {
         when (val o = Start.open) {
             null -> {}
             "shop" -> nav.push(Screen.Shop); "settings" -> nav.push(Screen.Settings); "routine" -> nav.push(Screen.Routine)
-            "staff" -> nav.push(Screen.Staff); "brief" -> nav.push(Screen.Briefing); "review" -> nav.push(Screen.Review); "share" -> nav.share = true; "capture" -> nav.capture = ""
+            "staff" -> nav.push(Screen.Staff); "brief" -> nav.push(Screen.Briefing); "review" -> nav.push(Screen.Review); "share" -> nav.share = true; "capture" -> nav.capture = ""; "time" -> { nav.stack.clear(); nav.tab = 2 }
             else -> when {
                 o.startsWith("task:") -> o.drop(5).split(":").let { p -> nav.push(Screen.TaskEdit(p[0].toLongOrNull() ?: 0, sheet = p.getOrNull(1))) }
                 o.startsWith("folder:") -> nav.push(Screen.FolderPage(o.drop(7).toLongOrNull() ?: q.f.firstOrNull()?.id ?: 0))
@@ -151,16 +151,19 @@ fun Root(s: Settings) {
                 when (nav.tab) {
                     0 -> app.deskling.ui.home.TodayScreen(b, nav)
                     1 -> app.deskling.ui.home.AllTasksScreen(b, nav)
+                    2 -> app.deskling.ui.time.TimeScreen(b, nav)
                     else -> app.deskling.ui.home.OfficeScreen(b, nav)
                 }
             }
+            // the stopwatch, while it runs, on every tab but its own
+            if (nav.tab != 2) app.deskling.ui.time.TimerBar(b, nav)
             // the one way to write something down, always in the same place
-            if (nav.tab != 2) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).shadow(4.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
+            if (nav.tab < 2) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).shadow(4.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
                 .background(C.card).clickable { nav.capture = "" }.padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(28.dp).clip(CircleShape).background(C.stamp), contentAlignment = Alignment.Center) { Icon(Icons.PLUS, Color.White, 18.dp) }
                 Text(tr("Записать дело…", "Jot down a task…"), style = T.body.copy(color = C.mute), modifier = Modifier.padding(start = 12.dp))
             }
-            Dock(nav.tab, b.inbox.size) { nav.tab = it }
+            Dock(nav.tab, b.inbox.size, b.running != null) { nav.tab = it }
         }
         for (scr in nav.stack) Box(Modifier.fillMaxSize()) {
             when (scr) {
@@ -191,9 +194,9 @@ fun Root(s: Settings) {
 
 /** The bottom bar: four places, each a pixel thing and a word; the chosen one gets its colour as a short bar on top. */
 @Composable
-private fun Dock(sel: Int, inbox: Int, onSel: (Int) -> Unit) {
+private fun Dock(sel: Int, inbox: Int, running: Boolean, onSel: (Int) -> Unit) {
     val tabs = listOf(Triple(tr("Сегодня", "Today"), "calendar", Color(0xFFB5413A)), Triple(tr("Дела", "Tasks"), "tray", Color(0xFFB8872E)),
-        Triple(tr("Контора", "Office"), "desk", Color(0xFF2F6B4F)))
+        Triple(tr("Время", "Time"), "hourglass", Color(0xFF2F4A7A)), Triple(tr("Контора", "Office"), "desk", Color(0xFF2F6B4F)))
     Row(Modifier.fillMaxWidth().shadow(8.dp).background(C.card).navigationBarsPadding().padding(bottom = 4.dp)) {
         tabs.forEachIndexed { i, (label, ic, color) ->
             val on = i == sel
@@ -205,6 +208,7 @@ private fun Dock(sel: Int, inbox: Int, onSel: (Int) -> Unit) {
                     if (i == 1 && inbox > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-3).dp).size(15.dp).clip(CircleShape).background(C.stamp), contentAlignment = Alignment.Center) {
                         Text("${minOf(inbox, 99)}", style = T.tiny.copy(color = Color.White, fontSize = 8.sp))
                     }
+                    if (i == 2 && running) Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-2).dp).size(10.dp).clip(CircleShape).background(C.ok))
                 }
                 Text(label, style = T.tiny.copy(color = if (on) C.ink else C.mute, fontSize = 11.sp))
             }

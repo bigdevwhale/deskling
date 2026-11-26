@@ -344,7 +344,7 @@ fun FolderPage(id: Long, b: Book, nav: Nav) {
         if (f.note.isNotBlank()) Text(f.note, style = T.hand, modifier = Modifier.padding(top = 10.dp))
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Btn(tr("Дело в папку", "Add a task"), Modifier.weight(1f), small = true) { nav.push(Screen.TaskEdit(folder = id)) }
-            Ghost(tr("Доска", "Board"), Modifier.weight(1f), small = true) { nav.boardFolder = id; nav.tab = 2; nav.tool = 1; nav.stack.clear() }
+            Ghost(tr("Доска", "Board"), Modifier.weight(1f), small = true) { nav.boardFolder = id; nav.tab = 1; nav.view = 2; nav.stack.clear() }
         }
         if (open.isNotEmpty()) { Section(tr("В работе", "Open")); Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { open.forEach { t -> Slip(b, t) { nav.push(Screen.TaskEdit(t.id)) } } } }
         if (done.isNotEmpty()) { Section(tr("Сделано · ${done.size}", "Done · ${done.size}")); Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { done.take(30).forEach { t -> Slip(b, t, compact = true) { nav.push(Screen.TaskEdit(t.id)) } } } }
@@ -374,6 +374,7 @@ fun FolderEditPage(id: Long, b: Book, nav: Nav) {
     var name by rememberSaveable { mutableStateOf(old?.name ?: "") }
     var color by rememberSaveable { mutableStateOf(old?.color ?: Staff.colors[b.folders.size % Staff.colors.size]) }
     var note by rememberSaveable { mutableStateOf(old?.note ?: "") }
+    var rate by rememberSaveable { mutableStateOf(old?.rate?.takeIf { it > 0 }?.toString() ?: "") }
     var del by remember { mutableStateOf(false) }
     val kind = Staff.of(species)!!
     Page(if (old == null) tr("Новая папка", "New folder") else tr("Папка", "Folder"), { nav.pop() }) {
@@ -405,10 +406,15 @@ fun FolderEditPage(id: Long, b: Book, nav: Nav) {
         }
         Field(name, { name = it }, tr("Имя: ${kind.defaultName}", "Name: ${kind.defaultName}"), Modifier.fillMaxWidth().padding(top = 10.dp))
         Field(note, { note = it }, tr("Заметка к проекту (необязательно)", "A note on the project (optional)"), Modifier.fillMaxWidth().padding(top = 8.dp), single = false)
+        // for the «Время» tab: hours turn into money
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Field(rate, { v -> rate = v.filter { it.isDigit() }.take(7) }, tr("Ставка в час (необязательно)", "Hourly rate (optional)"), Modifier.weight(1f), number = true)
+            Text("  " + app.deskling.ui.time.moneySign(b) + tr(" / ч", " / h"), style = T.bodyB.copy(color = C.mute))
+        }
         Spacer(Modifier.height(16.dp))
         Btn(tr("Сохранить", "Save"), Modifier.fillMaxWidth(), enabled = title.isNotBlank()) {
             val f = (old ?: Folder(title = "", species = species, name = "", color = color, since = c.clock())).copy(title = title.trim(), species = species,
-                name = name.trim().ifBlank { kind.defaultName }, color = color, note = note.trim())
+                name = name.trim().ifBlank { kind.defaultName }, color = color, note = note.trim(), rate = rate.toIntOrNull() ?: 0)
             c.write { val nid = saveFolder(f); if (old == null) { nav.replace(Screen.FolderPage(nid)) } else nav.pop() }
         }
         if (old != null) Ghost(tr("Удалить папку", "Delete the folder"), Modifier.fillMaxWidth().padding(top = 8.dp), color = C.bad) { del = true }

@@ -73,6 +73,7 @@ data class Settings(
     val closing: Boolean = true,                 // the Watchman's word at closing time
     val sent: Map<String, Long> = emptyMap(),    // the day each daily note was last sent
     val returned: Set<Long> = emptySet(),        // shelved tasks already brought back (ids)
+    val money: String = "",                      // the currency sign for client rates, "" = the language's
 ) {
     fun json(): JSONObject = JSONObject().apply {
         put("onboarded", onboarded); put("fem", fem); put("theme", theme); put("seen", JSONArray(seen.toList()))
@@ -81,7 +82,7 @@ data class Settings(
         put("names", JSONObject().apply { names.forEach { (k, v) -> put(k, v) } }); put("shiny", JSONArray(shiny.toList()))
         put("routine", routine.json()); put("briefs", JSONArray(briefs.toList())); put("reviews", JSONArray(reviews.toList()))
         put("contexts", JSONArray(contexts)); put("digest", digest); put("closing", closing)
-        put("sent", JSONObject().apply { sent.forEach { (k, v) -> put(k, v) } }); put("returned", JSONArray(returned.toList()))
+        put("sent", JSONObject().apply { sent.forEach { (k, v) -> put(k, v) } }); put("returned", JSONArray(returned.toList())); put("money", money)
     }
 
     companion object {
@@ -94,7 +95,7 @@ data class Settings(
                 j.optInt("spent"), j.optInt("bonus"), list("claimed").toSet(), list("items").toSet(), ints("ranks"), list("stamps").toSet(),
                 strs("names"), list("shiny").toSet(), Routine.of(j.optJSONObject("routine")), longs("briefs"), longs("reviews"), list("contexts"),
                 j.optBoolean("digest", true), j.optBoolean("closing", true),
-                j.optJSONObject("sent")?.let { o -> o.keys().asSequence().associateWith { o.getLong(it) } } ?: emptyMap(), longs("returned"))
+                j.optJSONObject("sent")?.let { o -> o.keys().asSequence().associateWith { o.getLong(it) } } ?: emptyMap(), longs("returned"), j.optString("money"))
         }
     }
 }

@@ -3,6 +3,7 @@ package app.deskling.domain
 import app.deskling.data.Folder
 import app.deskling.data.Routine
 import app.deskling.data.Settings
+import app.deskling.data.Spent
 import app.deskling.data.Task
 import java.time.Instant
 import java.time.LocalDate
@@ -78,7 +79,7 @@ enum class Tray { HOT, MAIN, PASS, BIN;
  * [nowMin] is the minute of the day; [events] the phone calendar's events by day, when the user lets us read them.
  */
 class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, val today: Long, val nowMin: Int = 12 * 60,
-           val events: Map<Long, List<Ev>> = emptyMap()) {
+           val events: Map<Long, List<Ev>> = emptyMap(), val spents: List<Spent> = emptyList(), val nowMs: Long = System.currentTimeMillis()) {
     val r: Routine get() = s.routine
     val byId = tasks.associateBy { it.id }
     val folderById = folders.associateBy { it.id }
@@ -226,6 +227,19 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
         n
     }
 
+    // ---------- the stopwatch and the time sheet ----------
+    val running: Spent? = spents.lastOrNull { it.running }
+    fun mins(sp: Spent) = sp.minutes(nowMs)
+    fun dayOfSpent(sp: Spent) = dayOf(sp.start)
+    fun spentOn(t: Task) = spents.filter { it.taskId == t.id }.sumOf { mins(it) }
+    fun spentIn(from: Long, to: Long) = spents.filter { dayOfSpent(it) in from..to }
+    val trackedMin: Int by lazy { spents.sumOf { mins(it) } }
+    private val folderMin: Map<Long, Int> by lazy { spents.groupBy { it.folderId }.mapValues { (_, l) -> l.sumOf { mins(it) } } }
+    /** The stages already used for a client, the latest first; [folder] 0 – all. */
+    fun phases(folder: Long): List<String> = spents.filter { (folder == 0L || it.folderId == folder) && it.phase.isNotBlank() }
+        .sortedByDescending { it.start }.map { it.phase }.distinct()
+    fun runningFor(t: Task) = running?.taskId == t.id
+
     // ---------- the staff ----------
     fun xp(t: Task): Int = 10 + minOf(t.estimate, 240) / 10 + (if (frogEaten(t)) 10 else 0) + (if (t.deadline > 0 && t.doneDay <= t.deadline) 5 else 0)
 
@@ -233,7 +247,7 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
         "secretary" -> done.sumOf { xp(it) } + s.briefs.size * 5 to true
         "courier" -> delegatedDone * 15 + tasks.count { it.waitFor.isNotBlank() } * 3 to tasks.any { it.waitFor.isNotBlank() }
         "archivist" -> archiveDone * 15 + tasks.count { it.shelf > 0 || it.someday } * 3 to tasks.any { it.shelf > 0 || it.someday }
-        "clockmaker" -> honest.size * 30 + estimated * 3 to tasks.any { it.estimate > 0 }
+        "clockmaker" -> honest.size * 30 + estimated * 3 + trackedMin / 10 to (tasks.any { it.estimate > 0 } || spents.isNotEmpty())
         "accountant" -> s.reviews.size * 60 + stampsEarned * 8 to s.reviews.isNotEmpty()
         "watchman" -> onTime.size * 20 + freeWeekends * 15 to onTime.isNotEmpty()
         else -> 0 to false
@@ -248,8 +262,10 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
     val clerks: List<Member> by lazy {
         folders.map { f ->
             val l = inFolder(f).filter { !it.open }
-            val x = l.sumOf { xp(it) } + (if (f.closed > 0) Grow.FOLDER else 0)
-            Member("folder:${f.id}", Staff.of(f.species) ?: Staff.clerks[0], f.name, x, Grow.stage(x, l.isNotEmpty() || f.closed > 0), f, f.shiny)
+            val worked = folderMin[f.id] ?: 0
+            // ten experience an hour of tracked work
+            val x = l.sumOf { xp(it) } + worked / 6 + (if (f.closed > 0) Grow.FOLDER else 0)
+            Member("folder:${f.id}", Staff.of(f.species) ?: Staff.clerks[0], f.name, x, Grow.stage(x, l.isNotEmpty() || f.closed > 0 || worked > 0), f, f.shiny)
         }
     }
     val staff: List<Member> get() = posts + clerks
@@ -262,8 +278,10 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
     val night get() = nowMin >= r.close + 60 || nowMin < r.open - 60 || !workday(today) && nowMin >= 21 * 60
     fun mood(m: Member): Mood {
         if (m.kind.id == "watchman") return if (night || nowMin >= r.close) Mood.WORKING else Mood.CALM
-        if (night) return Mood.ASLEEP
         val f = m.folder
+        // the one whose client is on the clock is at work, whatever the hour
+        running?.let { r -> if ((f != null && r.folderId == f.id) || (f == null && m.kind.id == "clockmaker")) return Mood.WORKING }
+        if (night) return Mood.ASLEEP
         val busy = when {
             f != null -> doneToday.any { it.folderId == f.id }
             m.kind.id == "secretary" -> doneToday.isNotEmpty()
@@ -293,7 +311,7 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
     // ---------- paperclips ----------
     val stamps: List<Stamp> by lazy { Stamps.earned(this) }
     private val stampsEarned: Int get() = Stamps.earnedCount(this)
-    val earned: Int by lazy { done.size * 2 + frogs * 5 + honest.size * 5 + s.briefs.size * 3 + s.reviews.size * 10 + onTime.size * 2 + s.bonus + stamps.size * 5 }
+    val earned: Int by lazy { done.size * 2 + frogs * 5 + honest.size * 5 + s.briefs.size * 3 + s.reviews.size * 10 + onTime.size * 2 + s.bonus + stamps.size * 5 + trackedMin / 30 }
     val clips: Int get() = earned - s.spent
 
     val week = weekStart(today)

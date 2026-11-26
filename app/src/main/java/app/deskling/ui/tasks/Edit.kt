@@ -126,9 +126,8 @@ fun Understood(b: Book, d: Draft) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Examples(onPick: (String) -> Unit) {
-    val ex = if (app.deskling.domain.Lang.ru) listOf("Позвонить заказчику в пятницу в 15:00", "Отчёт к 15-му ~3ч !", "Заключение – напомнить в марте",
-        "Командировка в Казань 3–5 марта", "Ждём ответа от Петрова #Ремонт", "Планёрка по понедельникам в 10")
-    else listOf("Call the client on Friday at 3pm", "Report by the 15th ~3h !", "The appraisal – in March", "Business trip to Leeds March 3-5", "Waiting for Peters #Renovation", "Team meeting every Monday at 10")
+    val ex = if (app.deskling.domain.Lang.ru) listOf("Отчёт к 15-му ~3ч !", "Командировка в Казань 3–5 марта", "Планёрка по понедельникам в 10")
+    else listOf("Report by the 15th ~3h !", "Business trip to Leeds March 3-5", "Team meeting every Monday at 10")
     Text(tr("Можно так:", "Try:"), style = T.small, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         ex.forEach { Text(it, style = T.small.copy(color = C.ink), modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(C.card2).tap { onPick(it) }.padding(horizontal = 10.dp, vertical = 6.dp)) }

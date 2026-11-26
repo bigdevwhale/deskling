@@ -122,6 +122,13 @@ fun SettingsPage(b: Book, nav: Nav) {
     Page(tr("Настройки", "Settings"), { nav.pop() }) {
         Section(tr("Табель", "Timesheet"))
         Tap("hourglass", tr("Сон, еда, дорога, отдых", "Sleep, meals, commute, rest"), tr("рабочие часы, встречи из календаря", "office hours, calendar meetings")) { nav.push(app.deskling.ui.Screen.Routine) }
+        Section(tr("Учёт времени", "Time tracking"))
+        Text(tr("Знак валюты для ставок клиентов (ставка – в папке клиента)", "The currency sign for client rates (the rate is set in the client's folder)"), style = T.small)
+        val signs = listOf("₽", "$", "€", "£", "₸", "₴")
+        FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val cur = app.deskling.ui.time.moneySign(b)
+            signs.forEach { sg -> app.deskling.ui.tasks.Pill(sg, sg == cur) { c.write { settings.update { it.copy(money = sg) } } } }
+        }
         Section(tr("Обращение", "How to address you"))
         Segments(listOf(tr("Сделал", "He"), tr("Сделала", "She")), if (b.s.fem) 1 else 0) { i -> Say.fem = i == 1; c.write { settings.update { it.copy(fem = i == 1) } } }
         Section(tr("Где или как делать", "Contexts"))

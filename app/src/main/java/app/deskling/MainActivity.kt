@@ -42,7 +42,7 @@ class MainActivity : AppCompatActivity() {
         }
         handle(intent)
         Daily.schedule(this)
-        container.scope.launch { Alarms.syncAll(this@MainActivity) }
+        container.scope.launch { Alarms.syncAll(this@MainActivity); app.deskling.notify.Timer.restore(this@MainActivity) }
         // the launcher's long-press: «Записать дело» straight to the capture sheet
         runCatching {
             ShortcutManagerCompat.setDynamicShortcuts(this, listOf(ShortcutInfoCompat.Builder(this, "capture")
@@ -82,6 +82,7 @@ class MainActivity : AppCompatActivity() {
             i.action == Intent.ACTION_SEND -> Start.capture = listOfNotNull(i.getStringExtra(Intent.EXTRA_SUBJECT), i.getStringExtra(Intent.EXTRA_TEXT)).joinToString(" ").trim()
             i.action == CAPTURE -> Start.capture = ""
             i.getLongExtra("task", 0) > 0 -> Start.open = "task:${i.getLongExtra("task", 0)}"
+            i.getBooleanExtra("timer", false) -> Start.open = "time"
         }
     }
 

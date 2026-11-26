@@ -118,13 +118,13 @@ private fun word(b: Book, nav: Nav): Word? {
     val sh = b.sheet(b.today)
     val back = b.open.filter { b.returned(it) }
     return when {
-        b.night && post("watchman").hatched -> Word(post("watchman"), tr("Контора закрыта. Дела подождут до утра.", "The office is closed. The work can wait till morning.")) { nav.tab = 2; nav.tool = 2 }
-        b.night -> Word(sec, tr("Рабочий день окончен. До завтра!", "The working day is over. See you tomorrow!")) { nav.tab = 2; nav.tool = 2 }
+        b.night && post("watchman").hatched -> Word(post("watchman"), tr("Контора закрыта. Дела подождут до утра.", "The office is closed. The work can wait till morning.")) { nav.tab = 1; nav.view = 4 }
+        b.night -> Word(sec, tr("Рабочий день окончен. До завтра!", "The working day is over. See you tomorrow!")) { nav.tab = 1; nav.view = 4 }
         back.isNotEmpty() && post("archivist").hatched -> Word(post("archivist"), tr("Вернул отложенное: «${back[0].title}»", "Brought back from the shelf: «${back[0].title}»")) { nav.push(Screen.TaskEdit(back[0].id)) }
         b.inbox.isNotEmpty() && b.briefDue -> Word(sec, tr("Доброе утро! Во входящих ${b.inbox.size}. Летучка?", "Good morning! ${b.inbox.size} in the inbox. Briefing?")) { nav.push(Screen.Briefing) }
         b.briefDue -> Word(sec, tr("Доброе утро! Начнём с летучки?", "Good morning! Start with the briefing?")) { nav.push(Screen.Briefing) }
         !sh.fits && sh.planned > 0 -> Word(if (post("clockmaker").hatched) post("clockmaker") else sec,
-            tr("Сегодня не влезает: план ${minsShort(sh.planned)}, свободно ${minsShort(maxOf(0, sh.left))}", "Today doesn't fit: ${minsShort(sh.planned)} planned, ${minsShort(maxOf(0, sh.left))} free")) { nav.tab = 2; nav.tool = 2 }
+            tr("Сегодня не влезает: план ${minsShort(sh.planned)}, свободно ${minsShort(maxOf(0, sh.left))}", "Today doesn't fit: ${minsShort(sh.planned)} planned, ${minsShort(maxOf(0, sh.left))} free")) { nav.tab = 1; nav.view = 4 }
         b.frog?.open == true -> Word(sec, tr("Трудное дело дня: «${b.frog.title}». Начни с него!", "Hardest task of the day: «${b.frog.title}». Start with it!")) { nav.push(Screen.TaskEdit(b.frog.id)) }
         b.reviewDue && post("accountant").hatched -> Word(post("accountant"), tr("Пятница! Сведём итоги недели?", "It's Friday! Shall we balance the week?")) { nav.push(Screen.Review) }
         b.reviewDue -> Word(sec, tr("Пятница! Пора на планёрку – подведём итоги недели.", "Friday! Time for the review – let's sum up the week.")) { nav.push(Screen.Review) }

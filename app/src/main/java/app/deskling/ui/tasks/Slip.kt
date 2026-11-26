@@ -112,12 +112,12 @@ fun Slip(b: Book, t: Task, modifier: Modifier = Modifier, compact: Boolean = fal
         stamp.animateTo(1f, tween(260)); gone = true
         delay(520)
         c.complete(t)
-        c.say(tr("Исполнено: ", "Done: ") + t.title)
+        c.say(tr("Исполнено! +2 скрепки · ", "Done! +2 clips · ") + t.title)
     }
     val leftAction = onLeft ?: { c.write { moveTo(t, b.today + 1); say(tr("На завтра: ", "Tomorrow: ") + t.title) } }
     val canSwipe = swipe && !done
     Box(modifier.fillMaxWidth().onSizeChanged { w = it.width.toFloat() }, contentAlignment = Alignment.Center) {
-    if (canSwipe && dx.value != 0f) Row(Modifier.matchParentSize().clip(RoundedCornerShape(12.dp)).background(if (dx.value > 0) C.okSoft else C.blue.copy(alpha = .15f)).padding(horizontal = 16.dp),
+    if (canSwipe && dx.value != 0f) Row(Modifier.matchParentSize().clip(RoundedCornerShape(16.dp)).background(if (dx.value > 0) C.okSoft else C.blue.copy(alpha = .15f)).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (dx.value > 0) Arrangement.Start else Arrangement.End) {
         Text(if (dx.value > 0) tr("✓ исполнено", "✓ done") else "$left →", style = T.bodyB.copy(color = if (dx.value > 0) C.ok else C.blue))
     }
@@ -132,8 +132,8 @@ fun Slip(b: Book, t: Task, modifier: Modifier = Modifier, compact: Boolean = fal
             }
         }, onDragCancel = { scope.launch { dx.animateTo(0f) } }) { _, d -> scope.launch { dx.snapTo((dx.value + d).coerceIn(-w * .6f, w * .6f)) } }
     }).alpha(if (gone) .45f else 1f).drawBehind {
-        drawRoundRect(C.shadow, Offset(0f, 1.5.dp.toPx()), size, CornerRadius(12.dp.toPx()))
-    }.clip(RoundedCornerShape(12.dp)).background(if (done) C.card2 else C.card).tap(onClick)
+        drawRoundRect(C.shadow, Offset(0f, 1.5.dp.toPx()), size, CornerRadius(16.dp.toPx()))
+    }.clip(RoundedCornerShape(16.dp)).background(if (done) C.card2 else C.card).tap(onClick)
         .padding(start = 6.dp, end = 8.dp, top = if (compact) 5.dp else 7.dp, bottom = if (compact) 5.dp else 7.dp), verticalAlignment = Alignment.CenterVertically) {
         // the clerk on a spot of the folder's colour
         val sz = if (compact) 38.dp else 46.dp
@@ -183,6 +183,10 @@ private fun Things(b: Book, t: Task, showDay: Boolean, overdue: Boolean) {
         if (t.shelf > b.today) Text(tr("до ", "till ") + monthName(LocalDate.ofEpochDay(t.shelf).monthValue), style = T.small)
         if (t.items.isNotEmpty()) Text("☑ ${t.items.count { it.second }}/${t.items.size}", style = T.small)
         if (t.repeat.isNotEmpty()) Text("↻", style = T.small)
+        // time logged on it; a green dot while the stopwatch runs on it
+        if (b.runningFor(t)) Box(Modifier.size(8.dp).clip(CircleShape).background(C.ok))
+        val worked = b.spentOn(t)
+        if (worked > 0) Text("⏱ " + minsShort(worked), style = T.small.copy(color = if (b.runningFor(t)) C.ok else mute))
     }
 }
 

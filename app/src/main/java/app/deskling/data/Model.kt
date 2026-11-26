@@ -28,7 +28,26 @@ data class Folder(
     val closed: Long = 0,        // the day the project was finished, 0 = going
     val shiny: Boolean = false,
     val note: String = "",
+    val rate: Int = 0,           // the client's price per hour, 0 not said
 )
+
+/**
+ * A stretch of time spent on work: on a task (or none), for a folder's client (or none), at a stage of the job («дизайн», «правки»).
+ * [end] 0 means the timer is still running.
+ */
+@Entity
+data class Spent(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val taskId: Long = 0,
+    val folderId: Long = 0,
+    val phase: String = "",
+    val note: String = "",
+    val start: Long,
+    val end: Long = 0,
+) {
+    val running get() = end == 0L
+    fun minutes(now: Long) = (((if (running) now else end) - start) / 60_000L).toInt().coerceAtLeast(0)
+}
 
 /**
  * One piece of work. All the GTD lists, the trays and the board are views of these fields:
@@ -102,13 +121,31 @@ interface Desk {
     @Query("DELETE FROM Folder") suspend fun clearFolders()
     @Insert suspend fun insertTasks(l: List<Task>)
     @Insert suspend fun insertFolders(l: List<Folder>)
+
+    @Query("SELECT * FROM Spent ORDER BY start") fun spents(): Flow<List<Spent>>
+    @Query("SELECT * FROM Spent ORDER BY start") suspend fun spentList(): List<Spent>
+    @Query("SELECT * FROM Spent WHERE `end` = 0 LIMIT 1") suspend fun running(): Spent?
+    @Insert suspend fun insert(s: Spent): Long
+    @Update suspend fun update(s: Spent)
+    @Query("DELETE FROM Spent WHERE id = :id") suspend fun deleteSpent(id: Long)
+    @Query("UPDATE Spent SET taskId = 0 WHERE taskId = :id") suspend fun untask(id: Long)
+    @Query("UPDATE Spent SET folderId = 0 WHERE folderId = :id") suspend fun unfileSpent(id: Long)
+    @Query("DELETE FROM Spent") suspend fun clearSpents()
+    @Insert suspend fun insertSpents(l: List<Spent>)
 }
 
-@Database(entities = [Task::class, Folder::class], version = 1, exportSchema = true)
+@Database(entities = [Task::class, Folder::class, Spent::class], version = 2, exportSchema = true)
 abstract class Db : RoomDatabase() {
     abstract fun dao(): Desk
 
     companion object {
-        fun create(ctx: Context) = Room.databaseBuilder(ctx, Db::class.java, "deskling.db").build()
+        /** 2: the time sheet (Spent) and a client's hourly rate. */
+        private val M1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `Spent` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `taskId` INTEGER NOT NULL, `folderId` INTEGER NOT NULL, `phase` TEXT NOT NULL, `note` TEXT NOT NULL, `start` INTEGER NOT NULL, `end` INTEGER NOT NULL)")
+                db.execSQL("ALTER TABLE `Folder` ADD COLUMN `rate` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+        fun create(ctx: Context) = Room.databaseBuilder(ctx, Db::class.java, "deskling.db").addMigrations(M1_2).build()
     }
 }

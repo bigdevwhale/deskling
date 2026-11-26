@@ -1,0 +1,477 @@
+package app.deskling.ui.time
+
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.deskling.container
+import app.deskling.data.Folder
+import app.deskling.data.Spent
+import app.deskling.data.Task
+import app.deskling.domain.Book
+import app.deskling.domain.Lang
+import app.deskling.domain.dayShort
+import app.deskling.domain.fmt
+import app.deskling.domain.fmtDay
+import app.deskling.domain.hm
+import app.deskling.domain.tr
+import app.deskling.domain.weekStart
+import app.deskling.domain.weekday
+import app.deskling.ui.Nav
+import app.deskling.ui.art.Creature
+import app.deskling.ui.art.Mini
+import app.deskling.ui.components.Btn
+import app.deskling.ui.components.Field
+import app.deskling.ui.components.Sheet
+import app.deskling.ui.components.tap
+import app.deskling.ui.tasks.DatePick
+import app.deskling.ui.tasks.DayTile
+import app.deskling.ui.tasks.Pill
+import app.deskling.ui.tasks.TimePick
+import app.deskling.ui.tasks.TimeTile
+import app.deskling.ui.theme.C
+import app.deskling.ui.theme.Mono
+import app.deskling.ui.theme.T
+import kotlinx.coroutines.delay
+import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+// ---------------- helpers ----------------
+
+/** «18 ч 40 м», «45 м», «2 ч». */
+fun hrs(m: Int): String { val h = m / 60; val r = m % 60
+    return when { h == 0 -> tr("$r м", "${r}m"); r == 0 -> tr("$h ч", "${h}h"); else -> tr("$h ч $r м", "${h}h ${r}m") } }
+
+/** The running time as «1:05:23». */
+fun clock(ms: Long): String { val s = (ms / 1000).coerceAtLeast(0); return "${s / 3600}:${(s / 60 % 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}" }
+
+fun moneySign(b: Book) = b.s.money.ifBlank { if (Lang.ru) "₽" else "$" }
+fun money(b: Book, minutes: Int, rate: Int): String? = if (rate <= 0 || minutes <= 0) null else fmt((minutes * rate + 30) / 60) + " " + moneySign(b)
+
+private val zone: ZoneId get() = ZoneId.systemDefault()
+private fun minOfDay(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).let { it.hour * 60 + it.minute }
+private fun msAt(day: Long, min: Int) = LocalDate.ofEpochDay(day).atStartOfDay(zone).toInstant().toEpochMilli() + min * 60_000L
+
+/** The time now, ticking every second while shown (the demo's own «now» when it has one). */
+@Composable
+fun rememberNow(): Long {
+    val c = LocalContext.current.container
+    var n by remember { mutableLongStateOf(c.nowMs()) }
+    LaunchedEffect(Unit) { while (true) { delay(1000); n = c.nowMs() } }
+    return n
+}
+
+fun folderTint(f: Folder?): Color = f?.let { Color(0xFF000000 or it.color) } ?: Color(0xFFB5413A)
+/** The pet who keeps the time: the client's clerk, or the Clockmaker for work with no client. */
+fun keeper(b: Book, folder: Long): String = b.folderById[folder]?.species ?: "clockmaker"
+
+/** What a stretch of time was: the task's title, or the client's, or just «work». */
+fun spentTitle(b: Book, sp: Spent): String = b.byId[sp.taskId]?.title ?: b.folderById[sp.folderId]?.title ?: tr("Работа без клиента", "Work, no client")
+
+/** Stages to offer: the client's own first, then the usual ones. */
+fun phaseChoices(b: Book, folder: Long): List<String> = (b.phases(folder) + b.phases(0) + listOf(
+    tr("Созвон", "Call"), tr("Переписка", "Email"), tr("Работа", "Work"), tr("Правки", "Revisions"), tr("Документы", "Paperwork"))).distinct().take(9)
+
+// ---------------- the bar on every tab ----------------
+
+/** While the stopwatch runs: a slim card over the tabs with the pet at work, what is counted, the time, and «Стоп». */
+@Composable
+fun TimerBar(b: Book, nav: Nav, modifier: Modifier = Modifier) {
+    val r = b.running ?: return
+    val c = LocalContext.current.container
+    val now = rememberNow()
+    val tint = folderTint(b.folderById[r.folderId])
+    Row(modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 6.dp).shadow(3.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
+        .background(C.card).tap { nav.tab = 2 }.padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(42.dp).clip(CircleShape).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) { Creature(keeper(b, r.folderId), 3, 40.dp) }
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            Text(spentTitle(b, r), style = T.smallB, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(b.folderById[r.folderId]?.title?.takeIf { r.taskId > 0 }, r.phase.ifBlank { null }).joinToString(" · ").ifEmpty { tr("засекаю время", "timing it") },
+                style = T.tiny, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(clock(now - r.start), style = T.bodyB.copy(fontFamily = Mono, color = tint))
+        Box(Modifier.padding(start = 8.dp).size(38.dp).clip(CircleShape).background(C.stamp).tap { c.write { stopTimer() } }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(12.dp).clip(RoundedCornerShape(2.dp)).background(Color.White))
+        }
+    }
+}
+
+// ---------------- the «Время» tab ----------------
+
+/**
+ * «Время»: the stopwatch on top (the client's pet works while it runs), the hours of a period by client – with the stages and the money –
+ * and the log of every stretch, to correct or add by hand. The table goes out as CSV for an invoice.
+ */
+@Composable
+fun TimeScreen(b: Book, nav: Nav) {
+    val ctx = LocalContext.current
+    var period by rememberSaveable { mutableStateOf(1) }
+    var start by remember { mutableStateOf(false) }
+    var edit by remember { mutableStateOf<Spent?>(null) }
+    var openClient by rememberSaveable { mutableStateOf(-1L) }
+    val (from, to) = when (period) {
+        0 -> b.today to b.today
+        1 -> weekStart(b.today) to weekStart(b.today) + 6
+        2 -> LocalDate.ofEpochDay(b.today).withDayOfMonth(1).toEpochDay() to LocalDate.ofEpochDay(b.today).withDayOfMonth(1).plusMonths(1).minusDays(1).toEpochDay()
+        else -> 0L to Long.MAX_VALUE / 4
+    }
+    val list = b.spentIn(from, to)
+    val total = list.sumOf { b.mins(it) }
+    val byClient = list.groupBy { it.folderId }.map { (f, l) -> f to l }.sortedByDescending { (_, l) -> l.sumOf { b.mins(it) } }
+    val earned = byClient.sumOf { (f, l) -> val rate = b.folderById[f]?.rate ?: 0; if (rate > 0) (l.sumOf { b.mins(it) } * rate + 30) / 60 else 0 }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { Text(tr("Время", "Time"), style = T.title) }
+        item { Stopwatch(b, onStart = { start = true }) }
+        item {
+            // the period as four quiet words
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(50)).background(C.card2).padding(3.dp)) {
+                listOf(tr("Сегодня", "Today"), tr("Неделя", "Week"), tr("Месяц", "Month"), tr("Всё", "All")).forEachIndexed { i, s ->
+                    Text(s, style = T.smallB.copy(color = if (i == period) C.ink else C.mute), textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (i == period) C.card else Color.Transparent).tap { period = i }.padding(vertical = 8.dp))
+                }
+            }
+        }
+        item {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(hrs(total), style = T.big.copy(fontSize = 34.sp))
+                if (earned > 0) Text("  " + fmt(earned) + " " + moneySign(b), style = T.h3.copy(color = C.ok), modifier = Modifier.padding(bottom = 6.dp))
+            }
+            if (period == 1 || period == 2) DayBars(b, list, from, to)
+        }
+        if (list.isEmpty()) item {
+            Text(tr("За этот срок ничего не засекали. Нажми «Засечь» на карточке дела или здесь, наверху.",
+                "Nothing timed in this period. Tap «Start» on a task's card or up here."), style = T.body.copy(color = C.mute), modifier = Modifier.padding(vertical = 12.dp))
+        }
+        if (byClient.isNotEmpty()) item { Text(tr("ПО КЛИЕНТАМ", "BY CLIENT"), style = T.sec, modifier = Modifier.padding(top = 8.dp)) }
+        items(byClient, key = { "c${it.first}" }) { (f, l) ->
+            ClientRow(b, f, l, total, open = openClient == f) { openClient = if (openClient == f) -1L else f }
+        }
+        if (list.isNotEmpty()) item { Text(tr("ЖУРНАЛ", "LOG"), style = T.sec, modifier = Modifier.padding(top = 8.dp)) }
+        list.sortedByDescending { it.start }.take(if (period == 3) 80 else 400).groupBy { b.dayOfSpent(it) }.forEach { (d, l) ->
+            item(key = "d$d") {
+                Row(Modifier.padding(top = 6.dp)) {
+                    Text(if (d == b.today) tr("Сегодня", "Today") else weekday(d).replaceFirstChar { it.uppercase() } + ", " + fmtDay(d), style = T.smallB.copy(color = C.mute), modifier = Modifier.weight(1f))
+                    Text(hrs(l.sumOf { b.mins(it) }), style = T.smallB.copy(color = C.mute))
+                }
+            }
+            items(l, key = { "s${it.id}" }) { sp -> LogRow(b, sp) { edit = sp } }
+        }
+        item {
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(tr("+ добавить вручную", "+ add by hand"), style = T.smallB.copy(color = C.acc), modifier = Modifier.tap { edit = Spent(start = msAt(b.today, 10 * 60), end = msAt(b.today, 11 * 60)) })
+                if (list.isNotEmpty()) Text(tr("выгрузить таблицу", "export a table"), style = T.smallB.copy(color = C.acc), modifier = Modifier.tap { shareCsv(ctx, b, list) })
+            }
+        }
+    }
+    if (start) StartSheet(b, null) { start = false }
+    edit?.let { sp -> SpentSheet(b, sp) { edit = null } }
+}
+
+/** The big stopwatch card: the pet working on the client's colour while it runs; otherwise the pet waits with «Засечь» and the last three jobs to pick up again. */
+@Composable
+private fun Stopwatch(b: Book, onStart: () -> Unit) {
+    val c = LocalContext.current.container
+    val r = b.running
+    val now = rememberNow()
+    var change by remember { mutableStateOf(false) }
+    val tint = folderTint(b.folderById[r?.folderId ?: -1])
+    val shadow = C.shadow
+    Column(Modifier.fillMaxWidth().drawBehind { drawRoundRect(shadow, Offset(0f, 2.dp.toPx()), size, CornerRadius(20.dp.toPx())) }
+        .clip(RoundedCornerShape(20.dp)).background(C.card)) {
+        Row(Modifier.fillMaxWidth().background((if (r != null) tint else C.gold).copy(alpha = .13f)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Creature(if (r != null) keeper(b, r.folderId) else "clockmaker", if (r != null) 3 else 2, 92.dp)
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                if (r != null) {
+                    Text(clock(now - r.start), style = T.big.copy(fontFamily = Mono, fontWeight = FontWeight.Normal, fontSize = 34.sp, color = tint))
+                    Text(spentTitle(b, r), style = T.bodyB, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(listOfNotNull(b.folderById[r.folderId]?.title?.takeIf { r.taskId > 0 }, r.phase.ifBlank { tr("этап не указан", "no stage") }).joinToString(" · "),
+                        style = T.small, modifier = Modifier.tap { change = true })
+                } else {
+                    Text(tr("Засечь время", "Start the clock"), style = T.hand.copy(fontSize = 26.sp))
+                    Text(tr("на дело, клиента и этап. Питомец клиента работает, пока идут часы, и растёт от них.",
+                        "on a task, a client and a stage. The client's pet works while the clock runs and grows from it."), style = T.small)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (r != null) {
+                Btn(tr("■  Стоп", "■  Stop"), Modifier.weight(1f), color = C.stamp, ink = Color.White) { c.write { stopTimer() } }
+                Btn(tr("Сменить", "Switch"), Modifier.weight(1f), color = C.card2, ink = C.ink) { change = true }
+            } else {
+                Btn(tr("▶  Засечь", "▶  Start"), Modifier.weight(1f), color = C.ok, ink = Color.White, onClick = onStart)
+            }
+        }
+        if (r == null) {
+            // the last jobs, to carry on with one tap
+            val recent = b.spents.sortedByDescending { it.start }.distinctBy { Triple(it.taskId, it.folderId, it.phase) }
+                .filter { it.taskId == 0L || b.byId[it.taskId]?.open == true }.take(3)
+            if (recent.isNotEmpty()) Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(tr("Продолжить", "Carry on"), style = T.tiny)
+                recent.forEach { sp ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.card2).tap { c.write { startTimer(b.byId[sp.taskId], sp.folderId, sp.phase) } }
+                        .padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Mini(keeper(b, sp.folderId), 28.dp)
+                        Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                            Text(spentTitle(b, sp), style = T.smallB, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (sp.phase.isNotBlank()) Text(sp.phase, style = T.tiny)
+                        }
+                        Text("▶", style = T.bodyB.copy(color = C.ok))
+                    }
+                }
+            }
+        }
+    }
+    if (change && r != null) StartSheet(b, r) { change = false }
+}
+
+/** The hours of each day of the week or month as little columns; today's is darker. */
+@Composable
+private fun DayBars(b: Book, list: List<Spent>, from: Long, to: Long) {
+    val days = (from..minOf(to, from + 31)).toList()
+    val per = list.groupBy { b.dayOfSpent(it) }.mapValues { (_, l) -> l.sumOf { b.mins(it) } }
+    val max = maxOf(60, per.values.maxOrNull() ?: 0)
+    val week = days.size <= 7
+    Row(Modifier.fillMaxWidth().height(if (week) 86.dp else 64.dp).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(if (week) 8.dp else 2.dp), verticalAlignment = Alignment.Bottom) {
+        days.forEach { d ->
+            val m = per[d] ?: 0
+            Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
+                if (week && m > 0) Text(app.deskling.domain.minsShort(m), style = T.tiny.copy(fontSize = 9.sp), maxLines = 1)
+                Box(Modifier.fillMaxWidth().height((44 * m / max).coerceAtLeast(if (m > 0) 3 else 1).dp).clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                    .background(if (d == b.today) C.acc else if (m > 0) C.acc.copy(alpha = .45f) else C.line))
+                if (week) Text(dayShort(LocalDate.ofEpochDay(d).dayOfWeek.value - 1), style = T.tiny.copy(fontSize = 10.sp, color = if (d == b.today) C.ink else C.mute))
+            }
+        }
+    }
+}
+
+/** A client: its pet, the hours (and money at its rate), a bar of its share, the stages; open – its tasks. */
+@Composable
+private fun ClientRow(b: Book, folder: Long, l: List<Spent>, total: Int, open: Boolean, onClick: () -> Unit) {
+    val f = b.folderById[folder]
+    val tint = folderTint(f)
+    val m = l.sumOf { b.mins(it) }
+    val shadow = C.shadow
+    Column(Modifier.fillMaxWidth().drawBehind { drawRoundRect(shadow, Offset(0f, 1.5.dp.toPx()), size, CornerRadius(16.dp.toPx())) }
+        .clip(RoundedCornerShape(16.dp)).background(C.card).tap(onClick).padding(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(CircleShape).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) { Mini(keeper(b, folder), 42.dp) }
+            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                Text(f?.title ?: tr("Без клиента", "No client"), style = T.bodyB, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val ph = l.filter { it.phase.isNotBlank() }.groupBy { it.phase }.mapValues { (_, x) -> x.sumOf { b.mins(it) } }.entries.sortedByDescending { it.value }
+                if (ph.isNotEmpty()) Text(ph.take(3).joinToString(" · ") { "${it.key} ${app.deskling.domain.minsShort(it.value)}" }, style = T.tiny, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(hrs(m), style = T.bodyB)
+                money(b, m, f?.rate ?: 0)?.let { Text(it, style = T.tiny.copy(color = C.ok)) }
+            }
+        }
+        Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)).background(C.track)) {
+            Box(Modifier.fillMaxWidth((m.toFloat() / maxOf(1, total)).coerceIn(.02f, 1f)).height(5.dp).clip(RoundedCornerShape(50)).background(tint))
+        }
+        if (open) Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            l.groupBy { it.taskId }.mapValues { (_, x) -> x.sumOf { b.mins(it) } }.entries.sortedByDescending { it.value }.forEach { (t, mm) ->
+                Row {
+                    Text(b.byId[t]?.title ?: tr("без дела", "no task"), style = T.small.copy(color = C.ink), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(hrs(mm), style = T.smallB)
+                }
+            }
+        }
+    }
+}
+
+/** One stretch in the log: from–to, what, the stage, how long. */
+@Composable
+private fun LogRow(b: Book, sp: Spent, onClick: () -> Unit) {
+    val tint = folderTint(b.folderById[sp.folderId])
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.card).tap(onClick).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(4.dp).height(30.dp).clip(RoundedCornerShape(50)).background(tint))
+        Text(hm(minOfDay(sp.start)) + "–" + if (sp.running) "…" else hm(minOfDay(sp.end)), style = T.mono.copy(color = C.ink), modifier = Modifier.padding(start = 8.dp).width(84.dp))
+        Column(Modifier.weight(1f)) {
+            Text(spentTitle(b, sp), style = T.smallB, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (sp.phase.isNotBlank()) Text(sp.phase, style = T.tiny)
+        }
+        Text(hrs(b.mins(sp)), style = T.smallB.copy(color = if (sp.running) tint else C.ink))
+    }
+}
+
+// ---------------- starting and switching ----------------
+
+/** A chip with a pet on it: a client or a task. */
+@Composable
+fun PetChip(kind: String, text: String, on: Boolean, color: Color, onClick: () -> Unit) {
+    Row(Modifier.clip(RoundedCornerShape(12.dp)).background(if (on) color.copy(alpha = .16f) else C.card)
+        .border(if (on) 1.5.dp else 0.dp, if (on) color else Color.Transparent, RoundedCornerShape(12.dp)).tap(onClick)
+        .padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Mini(kind, 26.dp)
+        Text(text, style = T.smallB.copy(color = if (on) color else C.ink), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp))
+    }
+}
+
+/**
+ * What to time: a task of today (its client comes with it) or just a client, and the stage of the job.
+ * With [running] given it switches: the same task with a new stage only renames the running stretch.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun StartSheet(b: Book, running: Spent?, preset: Task? = null, onClose: () -> Unit) {
+    val c = LocalContext.current.container
+    var task by remember { mutableStateOf(preset?.id ?: running?.taskId ?: 0L) }
+    var folder by remember { mutableStateOf(preset?.folderId ?: running?.folderId ?: 0L) }
+    var phase by remember { mutableStateOf(running?.phase ?: "") }
+    val tasks = (listOfNotNull(b.byId[task]) + b.todayList + b.open.filter { it.stage == 1 } + b.soon.take(4)).filter { it.open && !it.trip }.distinctBy { it.id }.take(10)
+    Sheet(onClose) {
+        Text(if (running != null) tr("Что сейчас делаешь?", "What are you on now?") else tr("Что засекаем?", "What are we timing?"), style = T.h2)
+        Text(tr("ДЕЛО", "TASK"), style = T.sec, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            PetChip("clockmaker", tr("без дела", "no task"), task == 0L, C.acc) { task = 0 }
+            tasks.forEach { t -> PetChip(b.folderOf(t)?.species ?: "secretary", t.title.take(28), task == t.id, folderTint(b.folderOf(t))) { task = t.id; folder = t.folderId } }
+        }
+        Text(tr("КЛИЕНТ / ПРОЕКТ", "CLIENT / PROJECT"), style = T.sec, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            PetChip("clockmaker", tr("без клиента", "none"), folder == 0L, C.acc) { folder = 0 }
+            b.folders.filter { it.closed == 0L }.forEach { f -> PetChip(f.species, f.title, folder == f.id, folderTint(f)) { folder = f.id } }
+        }
+        Text(tr("ЭТАП", "STAGE"), style = T.sec, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            phaseChoices(b, folder).forEach { p -> Pill(p, phase == p) { phase = if (phase == p) "" else p } }
+        }
+        Field(phase, { phase = it }, tr("или свой этап: «макет», «вёрстка»…", "or your own: «mockup», «layout»…"), Modifier.fillMaxWidth().padding(top = 8.dp))
+        Spacer(Modifier.height(16.dp))
+        Btn(if (running != null) tr("Переключить", "Switch") else tr("▶  Засечь", "▶  Start"), Modifier.fillMaxWidth(), color = C.ok, ink = Color.White) {
+            val t = b.byId[task]
+            c.write {
+                if (running != null && running.taskId == task && running.folderId == folder) saveSpent(running.copy(phase = phase.trim()))
+                else startTimer(t, folder, phase.trim())
+            }
+            onClose()
+        }
+    }
+}
+
+// ---------------- correcting by hand ----------------
+
+private val LENGTHS = listOf(15, 30, 45, 60, 90, 120, 180, 240)
+
+/** A stretch to add or correct: the day, from when, how long, what, for whom, the stage; or to delete. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SpentSheet(b: Book, sp: Spent, onClose: () -> Unit) {
+    val c = LocalContext.current.container
+    var day by remember { mutableStateOf(b.dayOfSpent(sp)) }
+    var from by remember { mutableStateOf(minOfDay(sp.start)) }
+    var len by remember { mutableStateOf(if (sp.running) b.mins(sp) else ((sp.end - sp.start) / 60_000L).toInt()) }
+    var task by remember { mutableStateOf(sp.taskId) }
+    var folder by remember { mutableStateOf(sp.folderId) }
+    var phase by remember { mutableStateOf(sp.phase) }
+    var pick by remember { mutableStateOf<String?>(null) }
+    val tasks = (listOfNotNull(b.byId[task]) + b.tasks.filter { !it.dropped && !it.trip && (folder == 0L || it.folderId == folder) && (it.open || it.doneDay >= b.today - 14) }
+        .sortedByDescending { maxOf(it.done, it.created) }).distinctBy { it.id }.take(10)
+    Sheet(onClose) {
+        Text(if (sp.id == 0L) tr("Добавить время", "Add time") else tr("Запись времени", "A time entry"), style = T.h2)
+        Text(tr("ДЕНЬ", "DAY"), style = T.sec, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            (6 downTo 0).forEach { i -> val d = b.today - i; DayTile(b, d, day == d) { day = d } }
+            app.deskling.ui.tasks.MoreTile(tr("другой\nдень", "another\nday")) { pick = "day" }
+        }
+        Text(tr("С КАКОГО ВРЕМЕНИ И СКОЛЬКО", "FROM WHEN AND HOW LONG"), style = T.sec, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            TimeTile(from, true) { pick = "from" }
+            LENGTHS.forEach { m -> Pill(hrs(m), len == m) { len = m } }
+            if (len !in LENGTHS) Pill(hrs(len), true) {}
+        }
+        Text(tr("до ", "until ") + hm(from + len), style = T.small, modifier = Modifier.padding(top = 4.dp))
+        Text(tr("КЛИЕНТ / ПРОЕКТ", "CLIENT / PROJECT"), style = T.sec, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            PetChip("clockmaker", tr("без клиента", "none"), folder == 0L, C.acc) { folder = 0 }
+            b.folders.filter { it.closed == 0L || it.id == folder }.forEach { f -> PetChip(f.species, f.title, folder == f.id, folderTint(f)) { folder = f.id; if (b.byId[task]?.folderId != f.id) task = 0 } }
+        }
+        Text(tr("ДЕЛО", "TASK"), style = T.sec, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Pill(tr("без дела", "no task"), task == 0L) { task = 0 }
+            tasks.forEach { t -> Pill(t.title.take(28), task == t.id, folderTint(b.folderOf(t))) { task = t.id; folder = t.folderId } }
+        }
+        Text(tr("ЭТАП", "STAGE"), style = T.sec, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            phaseChoices(b, folder).forEach { p -> Pill(p, phase == p) { phase = if (phase == p) "" else p } }
+        }
+        Field(phase, { phase = it }, tr("свой этап", "own stage"), Modifier.fillMaxWidth().padding(top = 8.dp))
+        Spacer(Modifier.height(16.dp))
+        Btn(tr("Сохранить", "Save"), Modifier.fillMaxWidth()) {
+            val st = msAt(day, from)
+            c.write { saveSpent(sp.copy(taskId = task, folderId = folder, phase = phase.trim(), start = st, end = if (sp.running) 0 else st + len * 60_000L)) }
+            onClose()
+        }
+        if (sp.id != 0L) Text(tr("Удалить запись", "Delete the entry"), style = T.smallB.copy(color = C.bad), textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp).tap { c.write { deleteSpent(sp) }; onClose() })
+    }
+    when (pick) {
+        "day" -> DatePick(b, day) { x -> pick = null; if (x != null) day = x }
+        "from" -> TimePick(from) { x -> pick = null; if (x != null) from = x }
+    }
+}
+
+// ---------------- the table out ----------------
+
+/** The period as a CSV table (date, from, to, minutes, hours, client, task, stage, sum), sent with the share sheet. */
+private fun shareCsv(ctx: android.content.Context, b: Book, list: List<Spent>) {
+    fun q(s: String) = "\"" + s.replace("\"", "\"\"") + "\""
+    val sb = StringBuilder(tr("Дата;С;До;Минуты;Часы;Клиент;Дело;Этап;Сумма\n", "Date;From;To;Minutes;Hours;Client;Task;Stage;Amount\n"))
+    list.filter { !it.running }.sortedBy { it.start }.forEach { sp ->
+        val m = b.mins(sp); val f = b.folderById[sp.folderId]
+        sb.append(LocalDate.ofEpochDay(b.dayOfSpent(sp))).append(';').append(hm(minOfDay(sp.start))).append(';').append(hm(minOfDay(sp.end))).append(';')
+            .append(m).append(';').append(String.format(java.util.Locale.ROOT, "%.2f", m / 60.0).let { if (Lang.ru) it.replace('.', ',') else it }).append(';')
+            .append(q(f?.title ?: "")).append(';').append(q(b.byId[sp.taskId]?.title ?: "")).append(';').append(q(sp.phase)).append(';')
+            .append(if ((f?.rate ?: 0) > 0) ((m * f!!.rate + 30) / 60).toString() else "").append('\n')
+    }
+    val dir = File(ctx.cacheDir, "share").apply { mkdirs() }
+    val file = File(dir, tr("время", "time") + "-${LocalDate.ofEpochDay(b.today)}.csv")
+    file.writeText("﻿" + sb, Charsets.UTF_8)
+    val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
+    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/csv").putExtra(Intent.EXTRA_STREAM, uri)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), tr("Таблица времени", "Time table")))
+}

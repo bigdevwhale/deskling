@@ -112,7 +112,7 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
         if (i.action != Intent.ACTION_BOOT_COMPLETED && i.action != Intent.ACTION_MY_PACKAGE_REPLACED && i.action != "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED") return
         val pending = goAsync()
-        CoroutineScope(Dispatchers.Default).launch { try { Alarms.syncAll(ctx) } finally { pending.finish() } }
+        CoroutineScope(Dispatchers.Default).launch { try { Alarms.syncAll(ctx); Timer.restore(ctx) } finally { pending.finish() } }
     }
 }
 

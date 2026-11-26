@@ -55,6 +55,12 @@ fun introFor(top: Screen?, tab: Int): Intro? = when (top) {
                 "Everything by section: inbox, upcoming, no date, waiting, put off. Tap a section to fold it."),
             tr("Кнопка справа сверху меняет вид: лотки «срочно – важно», доска, месяц или табель свободных часов.",
                 "The button at the top right changes the view: urgent/important trays, a board, the month or the timesheet.")))
+        2 -> Intro("i.time", "clockmaker", tr("Время", "Time"), listOf(
+            tr("Засеки время на дело, клиента и этап – одной кнопкой здесь или на карточке дела. Часы идут, даже если закрыть приложение.",
+                "Time a task, a client and a stage – one button here or on a task's card. The clock runs even with the app closed."),
+            tr("Пока часы идут, питомец клиента работает, а учтённые часы растят его.", "While the clock runs the client's pet works, and the hours grow it."),
+            tr("Внизу – часы по клиентам и этапам, с деньгами, если указать ставку в папке. Таблицу можно выгрузить для счёта.",
+                "Below – the hours by client and stage, with money if the folder has a rate. The table exports for an invoice.")))
         else -> Intro("i.office", "accountant", tr("Контора", "The office"), listOf(
             tr("Здесь живут сотрудники. Они вылупляются, когда их работа впервые понадобится, и растут от сделанных дел.",
                 "The staff live here. They hatch when their kind of work first comes up and grow as things get done."),

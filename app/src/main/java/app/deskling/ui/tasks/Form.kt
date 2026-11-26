@@ -156,13 +156,13 @@ fun CaptureSheet(start: String, b: Book, nav: Nav, onClose: () -> Unit) {
             QuickBtn("hourglass", if (d.estimate > 0) minsShort(d.estimate) else tr("Время", "Time"), d.estimate > 0, Modifier) { pick = "est" }
             QuickBtn(null, "!", d.important, Modifier, C.gold) { oImp = !oImp }
         }
+        // the button right under the field, so the keyboard never hides it
+        Btn(tr("Записать", "Write it down"), Modifier.fillMaxWidth().padding(top = 12.dp), enabled = d.title.isNotBlank()) { save(false) }
+        if (d.title.isNotBlank()) Text(tr("Записать и добавить ещё одно", "Write it and add another"), style = T.smallB.copy(color = C.acc), textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp).tap { save(true) })
         // what was understood, said plainly
         if (text.isNotBlank()) Plainly(b, d)
         else Examples { text = it }
-        Spacer(Modifier.height(16.dp))
-        Btn(tr("Записать", "Write it down"), Modifier.fillMaxWidth(), enabled = d.title.isNotBlank()) { save(false) }
-        if (d.title.isNotBlank()) Text(tr("Записать и добавить ещё одно", "Write it and add another"), style = T.smallB.copy(color = C.acc), textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp).tap { save(true) })
     }
     when (pick) {
         "when" -> Popup({ pick = null }) {
@@ -333,6 +333,9 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                                 if (t.waitFor.isNotBlank()) Sticker("ic_envelope", tr("жду: ", "waiting: ") + t.waitFor, true, C.blue) { sheet = "wait" }
                                 if (t.day > 0 && t.remind > 0) Sticker("ic_bell", remindText(b, t, c), true, C.gold) { sheet = "remind" }
                                 if (t.repeat.isNotEmpty()) Sticker("ic_scroll", repeatName(t.repeat), true, C.acc) { sheet = "repeat" }
+                                // the time already put into it, from the stopwatch
+                                val worked = if (old != null) b.spentOn(old) else 0
+                                if (worked > 0) Sticker("prop_hourglass", tr("учтено ", "logged ") + app.deskling.ui.time.hrs(worked), true, C.blue) { back(); nav.stack.clear(); nav.tab = 2 }
                             }
                             // what can be added, quietly
                             val blanks = buildList {
@@ -378,6 +381,20 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (old == null) Btn(tr("Записать", "Save"), Modifier.fillMaxWidth(), enabled = t.title.isNotBlank()) { val r = result(); c.write { saveTask(r) }; nav.pop() }
             else if (t.open) {
+                // the stopwatch: start counting time on this task, or stop it
+                val mine = b.runningFor(old)
+                Column(Modifier.padding(end = 10.dp).size(56.dp).clip(RoundedCornerShape(14.dp)).background(if (mine) tint.copy(alpha = .18f) else C.card).tap {
+                    if (mine) c.write { stopTimer() } else { val r = result(); c.write { saveTask(r); startTimer(r.copy(id = old.id)); say(tr("Засекаю: ", "Timing: ") + r.title) } }
+                }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    if (mine) {
+                        val now = app.deskling.ui.time.rememberNow()
+                        Box(Modifier.size(14.dp).clip(RoundedCornerShape(3.dp)).background(C.stamp))
+                        Text(app.deskling.ui.time.clock(now - b.running!!.start).removePrefix("0:"), style = T.tiny.copy(color = C.ink, fontFamily = app.deskling.ui.theme.Mono), modifier = Modifier.padding(top = 3.dp))
+                    } else {
+                        Text("▶", style = T.h3.copy(color = C.ok))
+                        Text(tr("засечь", "time"), style = T.tiny)
+                    }
+                }
                 Row(Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(14.dp)).background(C.stamp).tap {
                     scope.launch {
                         press.animateTo(1f, androidx.compose.animation.core.tween(280))

@@ -7,6 +7,7 @@ import app.deskling.data.Backup
 import app.deskling.data.Db
 import app.deskling.data.Folder
 import app.deskling.data.SettingsStore
+import app.deskling.data.Spent
 import app.deskling.data.Task
 import app.deskling.domain.Book
 import app.deskling.domain.Decors
@@ -17,10 +18,12 @@ import app.deskling.domain.Say
 import app.deskling.domain.Staff
 import app.deskling.domain.Tray
 import app.deskling.domain.dayOf
+import app.deskling.domain.minsShort
 import app.deskling.domain.today
 import app.deskling.domain.weekStart
 import app.deskling.domain.tr
 import app.deskling.notify.Alarms
+import app.deskling.notify.Timer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -50,7 +53,7 @@ class AppContainer(context: Context) {
     fun write(block: suspend AppContainer.() -> Unit) { scope.launch { block() } }
     fun say(s: String) { news.tryEmit(s) }
 
-    suspend fun book(): Book = Book(dao.taskList(), dao.folderList(), settings.now(), clock(), minute())
+    suspend fun book(): Book = Book(dao.taskList(), dao.folderList(), settings.now(), clock(), minute(), spents = dao.spentList(), nowMs = nowMs())
 
     // ---------- tasks ----------
 
@@ -94,12 +97,14 @@ class AppContainer(context: Context) {
     /** Done: stamped, and a repeating task puts its next copy on the desk. */
     suspend fun complete(t: Task) {
         val now = nowMs()
+        // done stops the stopwatch running on it
+        if (dao.running()?.taskId == t.id) stopTimer()
         saveTask(t.copy(done = now, doneDay = dayOf(now), stage = 2, inbox = false))
         next(t)?.let { saveTask(it) }
     }
     suspend fun reopen(t: Task) = saveTask(t.copy(done = 0, doneDay = 0, stage = 1, dropped = false))
     suspend fun drop(t: Task) = saveTask(t.copy(dropped = true))
-    suspend fun deleteTask(t: Task) = lock.withLock { dao.deleteTask(t.id); Alarms.cancel(app, t.id) }
+    suspend fun deleteTask(t: Task) = lock.withLock { dao.deleteTask(t.id); dao.untask(t.id); Alarms.cancel(app, t.id) }
 
     private fun next(t: Task): Task? {
         if (t.repeat.isEmpty()) return null
@@ -138,7 +143,40 @@ class AppContainer(context: Context) {
         if (f.id == 0L) dao.insert(f.copy(order = (dao.folderList().maxOfOrNull { it.order } ?: -1) + 1, shiny = Random.nextInt(40) == 0))
         else { dao.update(f); f.id }
     }
-    suspend fun deleteFolder(f: Folder) = lock.withLock { dao.unfile(f.id); dao.deleteFolder(f.id) }
+    suspend fun deleteFolder(f: Folder) = lock.withLock { dao.unfile(f.id); dao.unfileSpent(f.id); dao.deleteFolder(f.id) }
+
+    // ---------- the stopwatch ----------
+
+    /**
+     * Start counting time on [task] (its folder's client), or just for [folder]; a running timer is stopped first.
+     * [phase] is the stage of the job; by default the last one used on that task.
+     */
+    suspend fun startTimer(task: Task?, folder: Long = task?.folderId ?: 0, phase: String? = null) {
+        stopTimer(quiet = true)
+        val ph = phase ?: task?.let { t -> dao.spentList().lastOrNull { it.taskId == t.id }?.phase } ?: ""
+        val sp = Spent(taskId = task?.id ?: 0, folderId = folder, phase = ph, start = nowMs())
+        val id = lock.withLock { dao.insert(sp) }
+        Timer.show(app, sp.copy(id = id))
+        // a task worked on is in work on the board
+        if (task != null && task.open && task.stage == 0) saveTask(task.copy(stage = 1, inbox = false))
+    }
+
+    /** Stop the running timer; less than a minute isn't kept. Returns the minutes counted. */
+    suspend fun stopTimer(quiet: Boolean = false): Int {
+        val r = dao.running() ?: return 0
+        val now = nowMs()
+        val min = ((now - r.start) / 60_000L).toInt()
+        lock.withLock { if (min < 1) dao.deleteSpent(r.id) else dao.update(r.copy(end = now)) }
+        Timer.cancel(app)
+        if (!quiet) say(if (min < 1) tr("Меньше минуты – не записываю", "Under a minute – not kept") else tr("Учтено: ", "Logged: ") + minsShort(min))
+        return min
+    }
+
+    suspend fun saveSpent(s: Spent) = lock.withLock {
+        val fixed = if (!s.running && s.end < s.start) s.copy(end = s.start) else s
+        if (s.id == 0L) dao.insert(fixed) else { dao.update(fixed); s.id }
+    }
+    suspend fun deleteSpent(s: Spent) = lock.withLock { dao.deleteSpent(s.id); if (s.running) Timer.cancel(app) }
 
     // ---------- the briefing, the review ----------
 
@@ -172,13 +210,13 @@ class AppContainer(context: Context) {
 
     // ---------- a copy in a file ----------
 
-    suspend fun backup(): Backup = lock.withLock { Backup(dao.taskList(), dao.folderList(), settings.now()) }
+    suspend fun backup(): Backup = lock.withLock { Backup(dao.taskList(), dao.folderList(), settings.now(), dao.spentList()) }
 
     /** Everything here gives way to what the file holds: all of it, or, if something fails, none of it. */
     suspend fun restore(b: Backup) = lock.withLock {
         db.withTransaction {
-            dao.clearTasks(); dao.clearFolders()
-            dao.insertFolders(b.folders); dao.insertTasks(b.tasks)
+            dao.clearTasks(); dao.clearFolders(); dao.clearSpents()
+            dao.insertFolders(b.folders); dao.insertTasks(b.tasks); dao.insertSpents(b.spents)
         }
         settings.update { b.settings }
         Say.fem = b.settings.fem

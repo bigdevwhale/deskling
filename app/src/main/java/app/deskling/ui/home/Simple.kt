@@ -26,6 +26,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -72,22 +75,8 @@ fun TodayScreen(b: Book, nav: Nav) {
             }
         }
         item {
-            // one line from the Secretary
-            Row(Modifier.padding(top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Mini("secretary", 40.dp)
-                Text(Say.g(greeting(b)), style = T.body.copy(color = C.mute), modifier = Modifier.padding(start = 8.dp))
-            }
-        }
-        if (sh.planned > 0) item {
-            // does the day fit: one quiet line, tap for the timesheet
-            val cap = maxOf(1, if (sh.left >= 0) sh.left else sh.free)
-            Column(Modifier.fillMaxWidth().tap { nav.tab = 1; nav.view = 4 }.padding(bottom = 6.dp)) {
-                Row {
-                    Text(if (sh.fits) tr("Влезает", "It fits") else tr("Не влезает", "Doesn't fit"), style = T.smallB.copy(color = if (sh.fits) C.ok else C.bad), modifier = Modifier.weight(1f))
-                    Text(tr("${minsShort(sh.planned)} из ${minsShort(maxOf(0, sh.left))} свободных", "${minsShort(sh.planned)} of ${minsShort(maxOf(0, sh.left))} free"), style = T.small)
-                }
-                Strip((sh.planned.toFloat() / cap).coerceAtMost(1f), if (sh.fits) C.ok else C.bad, Modifier.padding(top = 4.dp))
-            }
+            // the Secretary at the top of the day, saying one thing in a bubble; the day's progress under it
+            Hello(b, nav, sh)
         }
         if (list.isEmpty()) item {
             Text(if (b.doneToday.isEmpty()) tr("На сегодня ничего нет.", "Nothing for today.") else tr("Всё на сегодня сделано.", "All done for today."),
@@ -104,8 +93,38 @@ fun TodayScreen(b: Book, nav: Nav) {
     }
 }
 
+/** The Secretary (alive, breathing) and a speech bubble: one word for the day, the stamps done so far, and whether the day fits. */
+@Composable
+private fun Hello(b: Book, nav: Nav, sh: app.deskling.domain.Sheet) {
+    val done = b.doneToday.size; val total = done + b.todayList.size
+    val shadow = C.shadow; val card = C.card
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.Bottom) {
+        app.deskling.ui.art.Creature("secretary", if (done > 0 && b.todayList.isEmpty()) 4 else if (b.running != null) 3 else if (b.night) 5 else 2, 84.dp)
+        Column(Modifier.weight(1f).padding(start = 4.dp, bottom = 10.dp).drawBehind {
+            // the bubble, with its little tail pointing at the pet
+            drawRoundRect(shadow, Offset(0f, 2.dp.toPx()), size, CornerRadius(18.dp.toPx()))
+            drawRoundRect(card, Offset.Zero, size, CornerRadius(18.dp.toPx()))
+            val p = androidx.compose.ui.graphics.Path().apply { moveTo(0f, size.height - 22.dp.toPx()); lineTo(-9.dp.toPx(), size.height - 8.dp.toPx()); lineTo(14.dp.toPx(), size.height - 12.dp.toPx()); close() }
+            drawPath(p, card)
+        }.tap { if (b.inbox.isNotEmpty()) nav.tab = 1 }.padding(horizontal = 14.dp, vertical = 11.dp)) {
+            Text(Say.g(greeting(b)), style = T.body)
+            if (total > 0) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(50)).background(C.track)) {
+                    if (done > 0) Box(Modifier.weight(done.toFloat()).fillMaxSize().clip(RoundedCornerShape(50)).background(C.stamp))
+                    if (total - done > 0) Spacer(Modifier.weight((total - done).toFloat()))
+                }
+                Text("  $done / $total", style = T.smallB.copy(color = C.mute))
+            }
+            if (sh.planned > 0) Text((if (sh.fits) "⏳ " + tr("влезает: ", "fits: ") else "⏳ " + tr("многовато: ", "a lot: ")) +
+                tr("дел на ${minsShort(sh.planned)}, свободно ${minsShort(maxOf(0, sh.left))}", "${minsShort(sh.planned)} planned, ${minsShort(maxOf(0, sh.left))} free"),
+                style = T.small.copy(color = if (sh.fits) C.ok else C.gold), modifier = Modifier.padding(top = 6.dp).tap { nav.tab = 1; nav.view = 4 })
+        }
+    }
+}
+
 private fun greeting(b: Book): String = when {
-    b.inbox.isNotEmpty() -> tr("Во входящих ${b.inbox.size} – разберём их во «Входящих».", "${b.inbox.size} in the inbox to sort.")
+    b.running != null -> tr("Часы идут – работаем. Я рядом.", "The clock is running – let's work. I'm here.")
+    b.inbox.isNotEmpty() -> tr("Неразобранных записей: ${b.inbox.size}. Они во вкладке «Дела».", "${b.inbox.size} unsorted in «Tasks».")
     b.frog?.open == true -> tr("Начни с трудного: «${b.frog.title}».", "Start with the hardest: «${b.frog.title}».")
     b.todayList.isEmpty() && b.doneToday.isNotEmpty() -> tr("Всё сделано. Можно выдохнуть!", "All done. Breathe out!")
     b.todayList.isEmpty() -> tr("Свободный день. Запиши, если что-то вспомнится.", "A free day. Jot down anything that comes up.")

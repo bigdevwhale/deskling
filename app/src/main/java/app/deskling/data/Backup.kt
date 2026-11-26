@@ -9,13 +9,14 @@ import java.io.OutputStream
 class BadBackup(val newer: Boolean = false) : Exception()
 
 /** Everything in one JSON file: the tasks, the folders, the settings. */
-data class Backup(val tasks: List<Task>, val folders: List<Folder>, val settings: Settings) {
+data class Backup(val tasks: List<Task>, val folders: List<Folder>, val settings: Settings, val spents: List<Spent> = emptyList()) {
     companion object {
         const val VERSION = 1
 
         fun write(@Suppress("UNUSED_PARAMETER") ctx: Context, out: OutputStream, b: Backup) {
             val j = JSONObject().put("app", "deskling").put("v", VERSION)
                 .put("tasks", JSONArray(b.tasks.map { task(it) })).put("folders", JSONArray(b.folders.map { folder(it) })).put("settings", b.settings.json())
+                .put("spent", JSONArray(b.spents.map { JSONObject().put("id", it.id).put("task", it.taskId).put("folder", it.folderId).put("phase", it.phase).put("note", it.note).put("start", it.start).put("end", it.end) }))
             out.write(j.toString().toByteArray(Charsets.UTF_8))
         }
 
@@ -25,7 +26,8 @@ data class Backup(val tasks: List<Task>, val folders: List<Folder>, val settings
             if (j.optInt("v") > VERSION) throw BadBackup(newer = true)
             return runCatching {
                 val t = j.getJSONArray("tasks"); val f = j.getJSONArray("folders")
-                Backup((0 until t.length()).map { task(t.getJSONObject(it)) }, (0 until f.length()).map { folder(f.getJSONObject(it)) }, Settings.of(j.getJSONObject("settings")))
+                Backup((0 until t.length()).map { task(t.getJSONObject(it)) }, (0 until f.length()).map { folder(f.getJSONObject(it)) }, Settings.of(j.getJSONObject("settings")),
+                    j.optJSONArray("spent")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.map { o -> Spent(o.getLong("id"), o.optLong("task"), o.optLong("folder"), o.optString("phase"), o.optString("note"), o.getLong("start"), o.optLong("end")) } } ?: emptyList())
             }.getOrElse { throw BadBackup() }
         }
 
@@ -40,8 +42,8 @@ data class Backup(val tasks: List<Task>, val folders: List<Folder>, val settings
             j.optInt("kind"), j.optLong("until"), j.optLong("remind"), j.optString("repeat"), j.optString("checks"), j.optLong("done"), j.optLong("doneDay"),
             j.optLong("frog"), j.optBoolean("dropped"), j.optInt("order"))
         private fun folder(f: Folder) = JSONObject().put("id", f.id).put("title", f.title).put("species", f.species).put("name", f.name).put("color", f.color)
-            .put("since", f.since).put("order", f.order).put("closed", f.closed).put("shiny", f.shiny).put("note", f.note)
+            .put("since", f.since).put("order", f.order).put("closed", f.closed).put("shiny", f.shiny).put("note", f.note).put("rate", f.rate)
         private fun folder(j: JSONObject) = Folder(j.getLong("id"), j.getString("title"), j.getString("species"), j.optString("name"), j.optLong("color"),
-            j.optLong("since"), j.optInt("order"), j.optLong("closed"), j.optBoolean("shiny"), j.optString("note"))
+            j.optLong("since"), j.optInt("order"), j.optLong("closed"), j.optBoolean("shiny"), j.optString("note"), j.optInt("rate"))
     }
 }
