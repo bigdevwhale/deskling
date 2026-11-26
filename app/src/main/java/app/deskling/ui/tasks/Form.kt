@@ -316,6 +316,9 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
     }
     var t by remember(scr.id) { mutableStateOf(base) }
     var sheet by remember { mutableStateOf(scr.sheet) }
+    // a new task: what is typed in the title is understood as you type (the date, time, #folder, ~how long) – until a line is set by hand
+    var touched by remember { mutableStateOf(old != null) }
+    androidx.compose.runtime.LaunchedEffect(sheet) { if (sheet != null) touched = true }
     var del by remember { mutableStateOf(false) }
     val items = remember { mutableStateListOf<Pair<String, Boolean>>().apply { addAll(base.items) } }
     val mode = when { t.someday -> When.SOMEDAY; t.shelf > 0 -> When.SHELF; t.day > 0 -> When.DAY; t.deadline > 0 -> When.DEADLINE; else -> When.NONE }
@@ -324,7 +327,30 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
         var r = t.withItems(items.toList()).copy(title = t.title.trim())
         if (r.remind > 0 && r.time >= 0 && r.day > 0 && old?.let { it.day != r.day || it.time != r.time } != false) r = r.copy(remind = c.at(r.day, r.time) - remindBefore(old, r))
         if (r.day == 0L) r = r.copy(remind = 0, repeat = if (r.deadline > 0) r.repeat else "")
-        return r.copy(inbox = old != null && r.inbox && mode == When.NONE && r.folderId == 0L)
+        return r.copy(inbox = if (old == null) mode == When.NONE && r.folderId == 0L && r.waitFor.isBlank() else r.inbox && mode == When.NONE && r.folderId == 0L)
+    }
+    /** The title as typed, with what it says put into the lines (for a new task, while they weren't set by hand). */
+    fun understood(v: String): Task {
+        if (old != null || touched) return t.copy(title = v)
+        val d = Parse.read(v, b.today, b.nowMin)
+        return t.copy(title = v, day = d.day, time = d.time, deadline = d.deadline, shelf = d.shelf, someday = d.someday, urgent = d.urgent, important = d.important,
+            context = d.context, estimate = d.estimate, waitFor = d.waitFor, kind = if (d.trip) 1 else 0, until = d.until, repeat = d.repeat,
+            folderId = folderIdFrom(b, d.folder).takeIf { it > 0 } ?: scr.folder, remind = if (d.day > 0 && d.time >= 0) c.at(d.day, d.time) else 0)
+    }
+    /** A new task written down: the title without the date words, a reminder at its hour, a new folder for an unknown #tag. */
+    fun saveNew(more: Boolean) {
+        val d = Parse.read(t.title, b.today, b.nowMin)
+        var r = result().copy(title = d.title.ifBlank { t.title.trim() })
+        if (r.day > 0 && r.time >= 0 && r.remind == 0L) r = r.copy(remind = c.at(r.day, r.time))
+        c.write {
+            val f = if (r.folderId == 0L && d.folder.isNotBlank()) fromDraft(d).folderId else r.folderId
+            val saved = saveTask(r.copy(folderId = f, inbox = r.inbox && f == 0L))
+            say(if (saved.inbox) tr("Во входящие: ", "To the inbox: ") + saved.title else tr("Записано: ", "Written down: ") + saved.title)
+        }
+        if (more) nav.replace(Screen.TaskEdit(folder = scr.folder)) else nav.pop()
+    }
+    val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { said -> t = understood((t.title.trim() + " " + said).trim()) }
     }
     fun back() { if (t.title.isNotBlank() && (old == null || result() != old)) { val r = result(); c.write { saveTask(r) } }; nav.pop() }
 
@@ -357,8 +383,21 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                                 if (b.overdue(t)) Badge(tr("просрочено", "overdue"), C.bad)
                                 if (t.trip) Badge(tr("командировка", "business trip"), C.blue)
                             }
-                            Plain(t.title, { t = t.copy(title = it) }, tr("Что сделать?", "What to do?"), T.title.copy(fontFamily = app.deskling.ui.theme.Serif, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-                                Modifier.fillMaxWidth().padding(top = 6.dp), autoFocus = old == null && t.title.isEmpty())
+                            Row(verticalAlignment = Alignment.Top) {
+                                Plain(t.title, { t = understood(it) }, if (old == null) tr("Что сделать? Можно так: «позвонить Петрову завтра в 15:00»", "What to do? Like: «call Peters tomorrow at 3pm»")
+                                    else tr("Что сделать?", "What to do?"), T.title.copy(fontFamily = app.deskling.ui.theme.Serif, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                                    Modifier.weight(1f).padding(top = 6.dp), autoFocus = old == null && t.title.isEmpty())
+                                if (old == null) Box(Modifier.padding(start = 6.dp, top = 6.dp).size(40.dp).clip(CircleShape).background(C.accSoft).tap {
+                                    runCatching { voice.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (Lang.ru) "ru-RU" else "en-US").putExtra(RecognizerIntent.EXTRA_PROMPT, tr("Говори – я записываю", "Speak – I'm writing"))) }
+                                        .onFailure { c.say(tr("На телефоне нет распознавания речи", "No speech recognition on this phone")) }
+                                }, contentAlignment = Alignment.Center) { Mic(C.acc) }
+                            }
+                            // a new task: the title as it will be written, without the date words
+                            if (old == null && t.title.isNotBlank()) {
+                                val clean = remember(t.title) { Parse.read(t.title, b.today, b.nowMin).title }
+                                if (clean.isNotBlank() && clean != t.title.trim()) Text(tr("Запишу как «$clean»", "Will write down «$clean»"), style = T.small, modifier = Modifier.padding(top = 2.dp))
+                            }
                             // the note, by hand, on ruled lines
                             Plain(t.note, { t = t.copy(note = it) }, tr("заметка от руки: телефон, адрес, мысль…", "a note by hand: a phone, an address, a thought…"), T.hand.copy(color = C.blue),
                                 Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 56.dp).ruled(28.dp, (-4).dp))
@@ -436,7 +475,11 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
         }
         // the stamp at the bottom
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (old == null) Btn(tr("Записать", "Save"), Modifier.fillMaxWidth(), enabled = t.title.isNotBlank()) { val r = result(); c.write { saveTask(r) }; nav.pop() }
+            if (old == null) Column(Modifier.fillMaxWidth()) {
+                Btn(tr("Записать", "Save"), Modifier.fillMaxWidth(), enabled = t.title.isNotBlank()) { saveNew(false) }
+                if (t.title.isNotBlank()) Text(tr("Записать и добавить ещё одно", "Save and add another"), style = T.smallB.copy(color = C.acc), textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).tap { saveNew(true) })
+            }
             else if (t.open) {
                 // the stopwatch: start counting time on this task, or stop it
                 val mine = b.runningFor(old)
@@ -577,7 +620,8 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
     }
 }
 
-private fun folderIdFrom(b: Book, tag: String?): Long = if (tag.isNullOrBlank()) 0 else b.folders.firstOrNull { it.closed == 0L && it.title.startsWith(tag, true) }?.id ?: 0
+private fun folderIdFrom(b: Book, tag: String?): Long = if (tag.isNullOrBlank()) 0 else (b.folders.firstOrNull { it.closed == 0L && it.title.startsWith(tag, true) }
+    ?: b.folders.firstOrNull { it.closed == 0L && it.title.contains(tag, true) })?.id ?: 0
 
 /** Task(...) with the folder from the line's #tag when the screen didn't bring one. */
 private fun Task(title: String, created: Long, folderId: Long, day: Long, time: Int, deadline: Long, shelf: Long, someday: Boolean, urgent: Boolean, important: Boolean,

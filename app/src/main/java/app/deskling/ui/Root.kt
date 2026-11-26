@@ -162,7 +162,7 @@ fun Root(s: Settings) {
             if (nav.tab == 1 || nav.tab == 3) app.deskling.ui.time.TimerBar(b, nav)
             // the one way to write something down, always in the same place
             if (nav.tab < 2) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).shadow(4.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
-                .background(C.card).clickable { nav.capture = "" }.padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                .background(C.card).clickable { nav.push(Screen.TaskEdit()) }.padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(28.dp).clip(CircleShape).background(C.stamp), contentAlignment = Alignment.Center) { Icon(Icons.PLUS, Color.White, 18.dp) }
                 Text(tr("Записать дело…", "Jot down a task…"), style = T.body.copy(color = C.mute), modifier = Modifier.padding(start = 12.dp))
             }
@@ -183,7 +183,8 @@ fun Root(s: Settings) {
                 is Screen.ShelfPage -> app.deskling.ui.home.ShelfPage(scr.id, b, nav)
             }
         }
-        nav.capture?.let { text -> app.deskling.ui.tasks.CaptureSheet(text, b, nav) { nav.capture = null } }
+        // «Записать» from anywhere (the shortcut, «Поделиться», the demo) opens a new task card, with the text if there is one
+        LaunchedEffect(nav.capture) { nav.capture?.let { text -> nav.push(Screen.TaskEdit(text = text)); nav.capture = null } }
         if (nav.share) app.deskling.ui.share.ShareSheet(b) { nav.share = false }
         val shots = BuildConfig.SHOTS
         val busy = shots || nav.capture != null || nav.share
