@@ -9,7 +9,7 @@
 
 <p align="center">
 <img src="docs/screenshots/ru/1-today.png" width="200" alt="Сегодня">
-<img src="docs/screenshots/ru/2-tasks.png" width="200" alt="Дела">
+<img src="docs/screenshots/ru/4-office.png" width="200" alt="Контора">
 <img src="docs/screenshots/ru/4t-time.png" width="200" alt="Время">
 </p>
 
@@ -28,9 +28,9 @@
 - **Перенос на другой телефон** – одним файлом.
 
 <p align="center">
+<img src="docs/screenshots/ru/2-tasks.png" width="200" alt="Дела">
 <img src="docs/screenshots/ru/5-task.png" width="200" alt="Карточка дела">
 <img src="docs/screenshots/ru/7-brief.png" width="200" alt="Утренняя летучка">
-<img src="docs/screenshots/ru/4-office.png" width="200" alt="Контора">
 </p>
 
 ## Установка

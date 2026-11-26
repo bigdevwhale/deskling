@@ -9,7 +9,7 @@ A to-do list for work, kept by little office creatures. The Secretary in round g
 
 <p align="center">
 <img src="docs/screenshots/en/1-today.png" width="200" alt="Today">
-<img src="docs/screenshots/en/2-tasks.png" width="200" alt="Tasks">
+<img src="docs/screenshots/en/4-office.png" width="200" alt="The office">
 <img src="docs/screenshots/en/4t-time.png" width="200" alt="Time">
 </p>
 
@@ -28,9 +28,9 @@ A to-do list for work, kept by little office creatures. The Secretary in round g
 - **Move to another phone** with one file.
 
 <p align="center">
+<img src="docs/screenshots/en/2-tasks.png" width="200" alt="Tasks">
 <img src="docs/screenshots/en/5-task.png" width="200" alt="A task">
 <img src="docs/screenshots/en/7-brief.png" width="200" alt="The morning briefing">
-<img src="docs/screenshots/en/4-office.png" width="200" alt="The office">
 </p>
 
 ## Install
