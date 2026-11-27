@@ -13,12 +13,15 @@ then close it like any HTML comment. The release notes carry it, and the chat bo
 - The task lists filter by tag; a folder picked in the filter opens with «open the folder →».
 - «All» comes first among the lists: every open task at once, in sections by list with their counts (a section's head opens that list); picking a folder or a tag shows it first (#3).
 - The Time tab counts by tag too: the hours and the tasks done with each tag over the period, the task's own tags and its folder's (#1).
+- Repeats are easy to find: «Repeat» is on every task's card (under «More» until set), a task with no date starts today, and «every 2 weeks» is new (#4).
+- The hardest task's frog got a face.
 - Home-screen widgets (#2): «Today» lists today's tasks to tick off right there, tap one to open it, «+» to write a new one; «Quick note» puts a thought straight into the inbox. Both write over the home screen without opening the app, by voice too.
 
 <!-- tg
 Теги у папок и у дел: например, «клиенты» или «продвижение». В строке записи – «+продвижение».
 На вкладке «Время» видно, сколько часов и дел ушло на каждый тег за период.
 В «Делах» новая вкладка «Все»: все открытые дела папки сразу, по разделам.
+Повтор дела теперь есть у любого дела, появился вариант «раз в 2 недели».
 Виджеты: «Сегодня» – отмечать сделанное и добавлять дела прямо с рабочего стола, «Заметка» – мысль сразу во входящие.
 -->
 

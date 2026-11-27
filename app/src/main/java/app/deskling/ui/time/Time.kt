@@ -592,7 +592,8 @@ private fun shareCsv(ctx: android.content.Context, b: Book, list: List<Spent>) {
     }
     val dir = File(ctx.cacheDir, "share").apply { mkdirs() }
     val file = File(dir, tr("время", "time") + "-${LocalDate.ofEpochDay(b.today)}.csv")
-    file.writeText("﻿" + sb, Charsets.UTF_8)
+    // the BOM tells Excel the file is UTF-8 (written as an escape: lint won't have the bare character in the source)
+    file.writeText("\uFEFF" + sb, Charsets.UTF_8)
     val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
     ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/csv").putExtra(Intent.EXTRA_STREAM, uri)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), tr("Таблица времени", "Time table")))

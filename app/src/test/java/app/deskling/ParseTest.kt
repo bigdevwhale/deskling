@@ -53,6 +53,7 @@ class ParseTest {
 
     @Test fun repeatsAndRelative() {
         assertEquals("w", read("Планёрка каждый понедельник в 10").repeat)
+        read("Отчёт клиенту раз в 2 недели").let { assertEquals("2w", it.repeat); assertEquals("Отчёт клиенту", it.title); assertEquals(t, it.day) }
         assertEquals(10 * 60, read("Планёрка каждый понедельник в 10").time)
         assertEquals(t + 1, read("купить бумагу завтра").day)
         assertEquals(t + 14, read("через 2 недели сдать акт").day)

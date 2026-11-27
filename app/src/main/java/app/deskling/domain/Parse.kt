@@ -149,6 +149,7 @@ object Parse {
             val wd = LocalDate.ofEpochDay(t).dayOfWeek.value
             st.d = st.d.copy(repeat = "w", day = if (wd == w) t else nextWeekday(t, w)); true
         }
+        once(rx("${A}(раз в (?:2|две) недели|каждые (?:2|две) недели|every (?:2|two) weeks|biweekly|fortnightly)$Z")) { st.d = st.d.copy(repeat = "2w", day = if (st.d.day == 0L) t else st.d.day); true }
         once(rx("${A}(каждую неделю|еженедельно|every week|weekly)$Z")) { st.d = st.d.copy(repeat = "w", day = if (st.d.day == 0L) t else st.d.day); true }
         once(rx("${A}(каждый месяц|ежемесячно|every month|monthly)$Z")) { st.d = st.d.copy(repeat = "m"); true }
         once(rx("${A}(каждый год|ежегодно|every year|yearly)$Z")) { st.d = st.d.copy(repeat = "y"); true }

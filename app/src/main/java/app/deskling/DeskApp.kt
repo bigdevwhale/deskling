@@ -125,7 +125,7 @@ class AppContainer(context: Context) {
         val base = if (t.day > 0) t.day else if (t.deadline > 0) t.deadline else clock()
         val d = LocalDate.ofEpochDay(base)
         val n = when (t.repeat) {
-            "d" -> base + 1; "wd" -> Parse.nextWorkday(base); "w" -> base + 7
+            "d" -> base + 1; "wd" -> Parse.nextWorkday(base); "w" -> base + 7; "2w" -> base + 14
             "m" -> d.plusMonths(1).toEpochDay(); "y" -> d.plusYears(1).toEpochDay(); else -> return null
         }
         val shift = n - base

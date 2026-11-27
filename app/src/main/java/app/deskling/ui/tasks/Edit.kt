@@ -135,7 +135,7 @@ fun Examples(onPick: (String) -> Unit) {
 }
 
 fun repeatName(r: String) = when (r) {
-    "d" -> tr("каждый день", "daily"); "wd" -> tr("по будням", "weekdays"); "w" -> tr("каждую неделю", "weekly")
+    "d" -> tr("каждый день", "daily"); "wd" -> tr("по будням", "weekdays"); "w" -> tr("каждую неделю", "weekly"); "2w" -> tr("раз в 2 недели", "every 2 weeks")
     "m" -> tr("каждый месяц", "monthly"); "y" -> tr("каждый год", "yearly"); else -> tr("не повторять", "once")
 }
 

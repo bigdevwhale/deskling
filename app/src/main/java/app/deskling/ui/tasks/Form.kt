@@ -413,7 +413,7 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                             val extra = buildList {
                                 add(Triple("ctx", t.context.isNotEmpty(), "ctx"))
                                 add(Triple("wait", t.waitFor.isNotBlank(), "wait"))
-                                if (t.day > 0) add(Triple("repeat", t.repeat.isNotEmpty(), "repeat"))
+                                add(Triple("repeat", t.repeat.isNotEmpty(), "repeat"))
                                 if (items.isEmpty()) add(Triple("items", false, "items"))
                                 // with no tags anywhere yet, the tags line waits under «Ещё»
                                 if (b.allTags.isEmpty() && t.tags.isBlank()) add(Triple("tags", false, "tags"))
@@ -599,9 +599,14 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
         }
         "repeat" -> Sheet({ sheet = null }) {
             Text(tr("Повторять", "Repeat"), style = T.title)
-            Text(tr("Когда дело сделано, следующее появится само.", "When it's done, the next one appears by itself."), style = T.small)
+            Text(tr("Когда дело сделано, следующее появится само. В строке записи можно так: «каждый понедельник», «по будням», «раз в 2 недели».",
+                "When it's done, the next one appears by itself. When jotting down: «every Monday», «weekdays», «every 2 weeks»."), style = T.small)
             FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("", "d", "wd", "w", "m", "y").forEach { r -> Pill(repeatName(r), t.repeat == r, icon = if (r.isEmpty()) null else "ic_scroll") { t = t.copy(repeat = r); sheet = null } }
+                listOf("", "d", "wd", "w", "2w", "m", "y").forEach { r -> Pill(repeatName(r), t.repeat == r, icon = if (r.isEmpty()) null else "ic_scroll") {
+                    // a repeat needs a day to count from: a task with no date starts today
+                    t = if (r.isNotEmpty() && t.day == 0L && t.deadline == 0L) t.copy(repeat = r, day = b.today, inbox = false, shelf = 0, someday = false) else t.copy(repeat = r)
+                    sheet = null
+                } }
             }
         }
         "items" -> Sheet({ sheet = null }) {
