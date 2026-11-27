@@ -257,6 +257,8 @@ private fun EmptyDay(b: Book) {
 class Shelf(val id: String, val title: String, val pic: String, val tasks: List<Task>)
 
 fun shelves(b: Book) = listOf(
+    // everything open at once, in sections by list: how much there is, before going into one list
+    Shelf("all", tr("Все", "All"), "ic_folder", b.open),
     Shelf("inbox", tr("Входящие", "Inbox"), "ic_tray", b.inbox),
     Shelf("today", tr("Сегодня", "Today"), "ic_calendar", b.todayList),
     Shelf("soon", tr("Скоро", "Upcoming"), "prop_letter", b.soon),
@@ -280,6 +282,12 @@ fun Shelves(b: Book, nav: Nav) {
     fun inFolder(l: List<Task>) = (if (folder < 0) l else l.filter { it.folderId == folder }).let { x -> if (tag.isEmpty()) x else x.filter { b.hasTag(it, tag) } }
     val sh = all.first { it.id == tab }
     val list = inFolder(sh.tasks)
+    // «Все» in sections: each task under the first list it is on (the inbox, today, upcoming…), the rest under «Прочее»
+    val sections = if (tab != "all") emptyList() else {
+        val seen = HashSet<Long>()
+        val parts = all.filter { it.id != "all" && it.id != "done" }.map { s -> s to inFolder(s.tasks).filter { seen.add(it.id) } }
+        (parts + (Shelf("other", tr("Прочее", "Other"), "prop_folder", emptyList()) to list.filter { seen.add(it.id) })).filter { it.second.isNotEmpty() }
+    }
     androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
@@ -288,7 +296,8 @@ fun Shelves(b: Book, nav: Nav) {
                 PetFilter(null, tr("Все", "All"), C.ink, folder < 0, 0) { folder = -1 }
                 b.folders.filter { it.closed == 0L }.forEach { f ->
                     val n = b.inFolder(f).count { it.open }
-                    PetFilter(f.species, f.title, Color(0xFF000000 or f.color), folder == f.id, n) { folder = if (folder == f.id) -1 else f.id }
+                    // a folder picked: first its whole pile («Все»), the lists after
+                    PetFilter(f.species, f.title, Color(0xFF000000 or f.color), folder == f.id, n) { if (folder == f.id) folder = -1 else { folder = f.id; tab = "all" } }
                 }
                 Column(Modifier.width(64.dp).tap { nav.push(Screen.FolderEdit()) }, horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(52.dp).clip(CircleShape).border(1.5.dp, C.line, CircleShape), contentAlignment = Alignment.Center) { Text("+", style = T.h2.copy(color = C.mute)) }
@@ -302,7 +311,7 @@ fun Shelves(b: Book, nav: Nav) {
                 b.allTags.forEach { g ->
                     val on = tag.equals(g, true)
                     Text("#$g", style = T.smallB.copy(color = if (on) C.bg else C.acc), maxLines = 1,
-                        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) C.acc else C.accSoft).tap { tag = if (on) "" else g }.padding(horizontal = 12.dp, vertical = 5.dp))
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) C.acc else C.accSoft).tap { if (on) tag = "" else { tag = g; tab = "all" } }.padding(horizontal = 12.dp, vertical = 5.dp))
                 }
             }
         }
@@ -347,13 +356,26 @@ fun Shelves(b: Book, nav: Nav) {
         if (list.isEmpty()) item {
             Column(Modifier.fillMaxWidth().padding(top = 30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Creature(b.folderById[folder]?.species ?: "secretary", 2, 110.dp)
-                Text(when (tab) { "inbox" -> tr("Входящие пусты – всё разобрано.", "The inbox is empty – all sorted.")
+                Text(when (tab) { "all" -> if (folder >= 0) tr("В папке нет открытых дел.", "No open tasks in the folder.") else tr("Открытых дел нет.", "No open tasks.")
+                    "inbox" -> tr("Входящие пусты – всё разобрано.", "The inbox is empty – all sorted.")
                     "today" -> tr("На сегодня здесь ничего.", "Nothing for today here.")
                     "done" -> tr("Пока ничего не сделано.", "Nothing done yet.")
                     else -> tr("Здесь пусто.", "Nothing here.") }, style = T.body.copy(color = C.mute), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
             }
         }
-        items(list.size) { i -> val t = list[i]
+        if (tab == "all") sections.forEach { (s, l) ->
+            // a section's head opens that list
+            item(key = "head-" + s.id) {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).tap { if (s.id != "other") tab = s.id }, verticalAlignment = Alignment.CenterVertically) {
+                    Pic(s.pic, 20.dp)
+                    Text(" " + s.title.uppercase() + " · " + l.size, style = T.sec, modifier = Modifier.weight(1f))
+                    if (s.id != "other") Text("›", style = T.bodyB.copy(color = C.mute))
+                }
+            }
+            items(l.size, key = { i -> "all-" + l[i].id }) { i -> val t = l[i]
+                Box(Modifier.padding(horizontal = 16.dp)) { Slip(b, t, showDay = s.id != "today" || b.overdue(t)) { nav.push(Screen.TaskEdit(t.id)) } }
+            }
+        } else items(list.size) { i -> val t = list[i]
             Box(Modifier.padding(horizontal = 16.dp)) { Slip(b, t, compact = tab == "done", showDay = tab != "today" || b.overdue(t)) { nav.push(Screen.TaskEdit(t.id)) } }
         }
     }
