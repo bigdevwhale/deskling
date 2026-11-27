@@ -178,6 +178,7 @@ fun Things(b: Book, t: Task, showDay: Boolean, overdue: Boolean) {
         if (t.time >= 0) Text(hm(t.time), style = T.smallB.copy(color = C.ink))
         contextIcon(t.context)?.let { Pic(it, 16.dp) } ?: if (t.context.isNotEmpty()) Text("@" + Contexts.title(t.context), style = T.small) else Unit
         if (t.estimate > 0) Text("≈" + minsShort(t.estimate), style = T.small)
+        t.tagList.take(2).forEach { Text("#$it", style = T.smallB.copy(color = C.acc), maxLines = 1) }
         if (t.deadline > 0 && !overdue) Text(tr("до ", "by ") + if (t.deadline == b.today) tr("сегодня", "today") else fmtDayShort(t.deadline), style = T.small.copy(color = if (t.deadline - b.today <= 1) C.bad else mute))
         if (t.waitFor.isNotBlank()) Text(tr("ждём: ", "waiting: ") + t.waitFor, style = T.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (t.shelf > b.today) Text(tr("до ", "till ") + monthName(LocalDate.ofEpochDay(t.shelf).monthValue, false), style = T.small)

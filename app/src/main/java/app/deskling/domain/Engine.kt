@@ -119,6 +119,16 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
     fun folderOf(t: Task) = folderById[t.folderId]
     fun inFolder(f: Folder) = tasks.filter { it.folderId == f.id && !it.dropped }
 
+    // ---------- tags ----------
+    /** A task's tags: its own and its folder's («Клиент Иванов» is «клиенты», so are its tasks). */
+    fun tags(t: Task): List<String> = (t.tagList + (folderById[t.folderId]?.tagList ?: emptyList())).distinctBy { it.lowercase() }
+    fun hasTag(t: Task, tag: String) = tags(t).any { it.equals(tag, true) }
+    /** Every tag in use, the most used first: to offer as one-tap buttons. */
+    val allTags: List<String> by lazy {
+        (folders.filter { it.closed == 0L }.flatMap { it.tagList } + open.flatMap { it.tagList }).groupBy { it.lowercase() }
+            .entries.sortedByDescending { it.value.size }.map { it.value.first() }
+    }
+
     // ---------- the Табель ----------
     fun workday(day: Long) = LocalDate.ofEpochDay(day).dayOfWeek.value in r.workdays
     fun est(t: Task) = if (t.estimate > 0) t.estimate else r.guess

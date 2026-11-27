@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.Flow
 /**
  * A project folder on the desk and its clerk. [species] is a clerk kind from Staff.clerks; [name] the clerk's name.
  * [color] is the folder's tab colour (RGB). A closed folder ([closed] day) keeps its clerk in the album.
+ * [tags] group folders across projects («клиенты», «продвижение») for the time and the work done: comma-separated, see [tagList].
  */
 @Entity
 data class Folder(
@@ -29,7 +30,13 @@ data class Folder(
     val shiny: Boolean = false,
     val note: String = "",
     val rate: Int = 0,           // the client's price per hour, 0 not said
-)
+    val tags: String = "",
+) {
+    val tagList: List<String> get() = tagsOf(tags)
+}
+
+/** Tags as typed («Клиенты, #продвижение ,клиенты») into a clean list: trimmed, no «#», no repeats whatever the case. */
+fun tagsOf(s: String): List<String> = s.split(',', ';', '\n').map { it.trim().trimStart('#').trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
 
 /**
  * A stretch of time spent on work: on a task (or none), for a folder's client (or none), at a stage of the job («дизайн», «правки»).
@@ -59,6 +66,7 @@ data class Spent(
  *  - [kind] 1 is a business trip from [day] to [until]; [checks] its packing list (or any task's checklist):
  *    one item per line, «1» or «0» first for done or not.
  * [done] is when it was finished (ms), 0 open; [dropped] means thrown away rather than done.
+ * [tags] are the task's own tags (comma-separated, see [tagList]); it carries its folder's too, see Book.tags.
  */
 @Entity
 data class Task(
@@ -89,8 +97,10 @@ data class Task(
     val frog: Long = 0,          // the day it was named the frog of the day
     val dropped: Boolean = false,
     val order: Int = 0,
+    val tags: String = "",
 ) {
     val open get() = done == 0L
+    val tagList: List<String> get() = tagsOf(tags)
     val trip get() = kind == 1
     val dated get() = day > 0
     /** The checklist as (text, ticked) pairs. */
@@ -134,7 +144,7 @@ interface Desk {
     @Insert suspend fun insertSpents(l: List<Spent>)
 }
 
-@Database(entities = [Task::class, Folder::class, Spent::class], version = 2, exportSchema = true)
+@Database(entities = [Task::class, Folder::class, Spent::class], version = 4, exportSchema = true)
 abstract class Db : RoomDatabase() {
     abstract fun dao(): Desk
 
@@ -146,6 +156,18 @@ abstract class Db : RoomDatabase() {
                 db.execSQL("ALTER TABLE `Folder` ADD COLUMN `rate` INTEGER NOT NULL DEFAULT 0")
             }
         }
-        fun create(ctx: Context) = Room.databaseBuilder(ctx, Db::class.java, "deskling.db").addMigrations(M1_2).build()
+        /** 3: a folder's tags. */
+        private val M2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `Folder` ADD COLUMN `tags` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+        /** 4: a task's own tags. */
+        private val M3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `Task` ADD COLUMN `tags` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+        fun create(ctx: Context) = Room.databaseBuilder(ctx, Db::class.java, "deskling.db").addMigrations(M1_2, M2_3, M3_4).build()
     }
 }

@@ -9,6 +9,7 @@ import app.deskling.data.Folder
 import app.deskling.data.SettingsStore
 import app.deskling.data.Spent
 import app.deskling.data.Task
+import app.deskling.data.tagsOf
 import app.deskling.domain.Book
 import app.deskling.domain.Decors
 import app.deskling.domain.Draft
@@ -65,12 +66,21 @@ class AppContainer(context: Context) {
     }
 
     suspend fun fromDraft(d: Draft, inboxOnly: Boolean = false): Task {
-        val folder = if (d.folder.isBlank()) 0L else folderFor(d.folder)
+        val asTag = d.folder.isNotBlank() && isTagNotFolder(d.folder)
+        val folder = if (d.folder.isBlank() || asTag) 0L else folderFor(d.folder)
+        val tags = tagsOf((d.tags + if (asTag) listOf(d.folder) else emptyList()).joinToString(",")).joinToString(", ")
         val sorted = !inboxOnly && (d.day > 0 || d.deadline > 0 || d.shelf > 0 || d.someday || d.waitFor.isNotBlank())
         return Task(title = d.title.ifBlank { tr("Без названия", "Untitled") }, folderId = folder, created = nowMs(), inbox = !sorted,
             day = d.day, time = d.time, deadline = d.deadline, shelf = d.shelf, someday = d.someday, urgent = d.urgent, important = d.important,
             context = d.context, estimate = d.estimate, waitFor = d.waitFor, kind = if (d.trip) 1 else 0, until = d.until, repeat = d.repeat,
-            remind = if (d.time >= 0 && d.day > 0) at(d.day, d.time) else if (d.remind && d.day > 0) at(d.day, settings.now().routine.open) else 0)
+            remind = if (d.time >= 0 && d.day > 0) at(d.day, d.time) else if (d.remind && d.day > 0) at(d.day, settings.now().routine.open) else 0, tags = tags)
+    }
+
+    /** «#клиенты» when there's no such folder but there is such a tag: the tag is meant, not a new folder. */
+    suspend fun isTagNotFolder(word: String): Boolean {
+        val fs = dao.folderList().filter { it.closed == 0L }
+        if (fs.any { it.title.contains(word, true) }) return false
+        return (fs.flatMap { it.tagList } + dao.taskList().flatMap { it.tagList }).any { it.equals(word, true) }
     }
 
     /** A folder by a tag word: the first whose title starts with it, or a new one with a fresh clerk. */

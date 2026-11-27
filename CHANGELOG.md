@@ -6,6 +6,18 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [Unreleased]
+
+- Folders take tags («clients», «promotion»), typed in the folder or picked from the ones already used; the folder page shows them.
+- Tasks take tags too: «+promotion» in the line, or one tap on a tag already in use in the task's card; a task carries its folder's tags as well. «#tag» means the tag when there's no such folder.
+- The task lists filter by tag; a folder picked in the filter opens with «open the folder →».
+- The Time tab counts by tag too: the hours and the tasks done with each tag over the period, the task's own tags and its folder's (#1).
+
+<!-- tg
+Теги у папок и у дел: например, «клиенты» или «продвижение». В строке записи – «+продвижение».
+На вкладке «Время» видно, сколько часов и дел ушло на каждый тег за период.
+-->
+
 ## [1.0.0] - 2026-11-26
 
 First release.

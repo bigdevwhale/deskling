@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.deskling.container
 import app.deskling.data.Task
+import app.deskling.data.tagsOf
 import app.deskling.domain.Book
 import app.deskling.domain.Contexts
 import app.deskling.domain.Lang
@@ -312,7 +313,7 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
         old ?: Task(title = seed?.title ?: "", created = c.nowMs(), folderId = scr.folder, day = seed?.day ?: scr.day, time = seed?.time ?: -1,
             deadline = seed?.deadline ?: 0, shelf = seed?.shelf ?: 0, someday = seed?.someday ?: false, urgent = seed?.urgent ?: false, important = seed?.important ?: false,
             context = seed?.context ?: "", estimate = seed?.estimate ?: 0, waitFor = seed?.waitFor ?: "", kind = if (seed?.trip == true) 1 else 0, until = seed?.until ?: 0,
-            repeat = seed?.repeat ?: "", inbox = false, folderIdFrom(b, seed?.folder))
+            repeat = seed?.repeat ?: "", inbox = false, folderIdFrom(b, seed?.folder)).copy(tags = seed?.tags?.joinToString(", ") ?: "")
     }
     var t by remember(scr.id) { mutableStateOf(base) }
     var sheet by remember { mutableStateOf(scr.sheet) }
@@ -320,6 +321,8 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
     var touched by remember { mutableStateOf(old != null) }
     androidx.compose.runtime.LaunchedEffect(sheet) { if (sheet != null) touched = true }
     var del by remember { mutableStateOf(false) }
+    // tags picked by hand on a new task: kept when the title is understood again
+    var picked by remember { mutableStateOf(base.tags) }
     val items = remember { mutableStateListOf<Pair<String, Boolean>>().apply { addAll(base.items) } }
     val mode = when { t.someday -> When.SOMEDAY; t.shelf > 0 -> When.SHELF; t.day > 0 -> When.DAY; t.deadline > 0 -> When.DEADLINE; else -> When.NONE }
 
@@ -335,7 +338,8 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
         val d = Parse.read(v, b.today, b.nowMin)
         return t.copy(title = v, day = d.day, time = d.time, deadline = d.deadline, shelf = d.shelf, someday = d.someday, urgent = d.urgent, important = d.important,
             context = d.context, estimate = d.estimate, waitFor = d.waitFor, kind = if (d.trip) 1 else 0, until = d.until, repeat = d.repeat,
-            folderId = folderIdFrom(b, d.folder).takeIf { it > 0 } ?: scr.folder, remind = if (d.day > 0 && d.time >= 0) c.at(d.day, d.time) else 0)
+            folderId = folderIdFrom(b, d.folder).takeIf { it > 0 } ?: scr.folder, remind = if (d.day > 0 && d.time >= 0) c.at(d.day, d.time) else 0,
+            tags = tagsOf(picked + "," + d.tags.joinToString(",") + "," + (d.folder.takeIf { f -> b.allTags.any { it.equals(f, true) } && folderIdFrom(b, f) == 0L } ?: "")).joinToString(", "))
     }
     /** A new task written down: the title without the date words, a reminder at its hour, a new folder for an unknown #tag. */
     fun saveNew(more: Boolean) {
@@ -343,8 +347,9 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
         var r = result().copy(title = d.title.ifBlank { t.title.trim() })
         if (r.day > 0 && r.time >= 0 && r.remind == 0L) r = r.copy(remind = c.at(r.day, r.time))
         c.write {
-            val f = if (r.folderId == 0L && d.folder.isNotBlank()) fromDraft(d).folderId else r.folderId
-            val saved = saveTask(r.copy(folderId = f, inbox = r.inbox && f == 0L))
+            val fd = fromDraft(d)
+            val f = if (r.folderId == 0L && d.folder.isNotBlank()) fd.folderId else r.folderId
+            val saved = saveTask(r.copy(folderId = f, inbox = r.inbox && f == 0L, tags = tagsOf(r.tags + "," + fd.tags).joinToString(", ")))
             say(if (saved.inbox) tr("Во входящие: ", "To the inbox: ") + saved.title else tr("Записано: ", "Written down: ") + saved.title)
         }
         if (more) nav.replace(Screen.TaskEdit(folder = scr.folder)) else nav.pop()
@@ -410,6 +415,8 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                                 add(Triple("wait", t.waitFor.isNotBlank(), "wait"))
                                 if (t.day > 0) add(Triple("repeat", t.repeat.isNotEmpty(), "repeat"))
                                 if (items.isEmpty()) add(Triple("items", false, "items"))
+                                // with no tags anywhere yet, the tags line waits under «Ещё»
+                                if (b.allTags.isEmpty() && t.tags.isBlank()) add(Triple("tags", false, "tags"))
                             }
                             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.card2)) {
                                 Ask("ic_calendar", tr("Когда", "When"), whenText(b, t).replaceFirstChar { it.uppercase() }, t.day > 0 || t.deadline > 0 || t.shelf > 0 || t.someday, C.stamp,
@@ -418,12 +425,19 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                                     when (Tray.of(t)) { Tray.HOT -> C.bad; Tray.MAIN -> C.gold; Tray.PASS -> C.blue; else -> C.mute }, trayPlain(Tray.BIN)) { sheet = "tray" }
                                 Ask("ic_hourglass", tr("Сколько займёт", "How long"), if (t.estimate > 0) "≈ " + mins(t.estimate) else "", t.estimate > 0, C.acc,
                                     tr("Не знаю – прикинуть", "Not sure – guess")) { sheet = "est" }
+                                // tags: in sight once any are in use; the folder's come by themselves
+                                if (b.allTags.isNotEmpty() || t.tags.isNotBlank() || more) {
+                                    val inherited = b.folderById[t.folderId]?.tagList.orEmpty().filter { f -> t.tagList.none { it.equals(f, true) } }
+                                    Ask("ic_clip", tr("Теги", "Tags"), (t.tagList.map { "#$it" } + inherited.map { "#$it" }).joinToString("  "),
+                                        t.tags.isNotBlank() || inherited.isNotEmpty(), C.acc, tr("Без тегов – добавить", "No tags – add")) { sheet = "tags" }
+                                }
                                 if (t.day > 0) Ask("ic_bell", tr("Напомнить", "Remind"), remindText(b, t, c).replaceFirstChar { it.uppercase() }, t.remind > 0, C.gold,
                                     tr("Не напоминать", "No reminder")) { sheet = "remind" }
                                 extra.filter { it.second || more }.forEach { (k, on, _) ->
                                     when (k) {
                                         "ctx" -> Ask(contextIcon(t.context) ?: "ic_phone", tr("Где или как делать", "Where or how"), Contexts.title(t.context).replaceFirstChar { it.uppercase() }, on, C.acc,
                                             tr("Где угодно", "Anywhere")) { sheet = "ctx" }
+                                        "tags" -> {}
                                         "wait" -> Ask("ic_envelope", tr("Жду ответа от", "Waiting for"), t.waitFor, on, C.blue, tr("Ни от кого", "Nobody")) { sheet = "wait" }
                                         "repeat" -> Ask("ic_scroll", tr("Повторять", "Repeat"), repeatName(t.repeat).replaceFirstChar { it.uppercase() }, on, C.acc, tr("Не повторять", "Once")) { sheet = "repeat" }
                                         "items" -> Ask("prop_letter", if (t.trip) tr("Что взять с собой", "To pack") else tr("Пункты", "Checklist"), "", false, C.acc,
@@ -441,7 +455,7 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                                 if (worked > 0) Ask("prop_hourglass", tr("Уже потрачено", "Time logged"), app.deskling.ui.time.hrs(worked), true, C.blue, "") { back(); nav.stack.clear(); nav.tab = 2 }
                                 val hidden = extra.count { !it.second }
                                 if (hidden > 0) Text(if (more) tr("Свернуть ▴", "Less ▴") else tr("Ещё: ", "More: ") + extra.filter { !it.second }.joinToString(", ") { when (it.first) {
-                                    "ctx" -> tr("где делать", "where"); "wait" -> tr("жду ответа", "waiting"); "repeat" -> tr("повтор", "repeat"); else -> tr("пункты", "checklist") } } + " ▾",
+                                    "ctx" -> tr("где делать", "where"); "wait" -> tr("жду ответа", "waiting"); "tags" -> tr("теги", "tags"); "repeat" -> tr("повтор", "repeat"); else -> tr("пункты", "checklist") } } + " ▾",
                                     style = T.smallB.copy(color = C.acc), modifier = Modifier.fillMaxWidth().tap { more = !more }.padding(horizontal = 14.dp, vertical = 12.dp))
                             }
                             // the checklist right on the card
@@ -511,6 +525,10 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
 
     when (sheet) {
         "when" -> Sheet({ sheet = null }) { WhenSheet(b, t, mode, onChange = { t = it }) { sheet = null } }
+        "tags" -> Sheet({ sheet = null }) {
+            TagsSheet(b, t) { v -> t = t.copy(tags = v); picked = v }
+            Btn(tr("Готово", "Done"), Modifier.fillMaxWidth().padding(top = 14.dp)) { sheet = null }
+        }
         "folder" -> Sheet({ sheet = null }) {
             Text(tr("Папка", "Folder"), style = T.title); Spacer(Modifier.height(8.dp))
             FolderList(b, t.folderId) { t = t.copy(folderId = it); sheet = null }
@@ -826,4 +844,35 @@ private fun WhenSheet(b: Book, t: Task, mode: When, onChange: (Task) -> Unit, on
     }
     Btn(tr("Готово", "Done"), Modifier.fillMaxWidth().padding(top = 16.dp)) { onDone() }
     if (time) TimePick(if (t.time >= 0) t.time else 9 * 60) { x -> time = false; if (x != null) onChange(t.copy(time = x)) }
+}
+
+/**
+ * A task's tags: the ones in use as buttons to tap on and off (the most used first), a line for a new one.
+ * The folder's tags are shown as given – the task has them anyway.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TagsSheet(b: Book, t: Task, onChange: (String) -> Unit) {
+    val own = t.tagList
+    val fromFolder = b.folderById[t.folderId]?.tagList.orEmpty()
+    var fresh by remember { mutableStateOf("") }
+    fun set(l: List<String>) = onChange(tagsOf(l.joinToString(",")).joinToString(", "))
+    Text(tr("Теги", "Tags"), style = T.title)
+    Text(tr("По тегам видно, сколько времени и дел ушло, например, на всех клиентов. В строке записи тег пишется так: +продвижение",
+        "Tags show how much time and how many tasks went, say, to all the clients. When jotting down, write a tag like this: +promotion"),
+        style = T.small, modifier = Modifier.padding(top = 4.dp))
+    if (fromFolder.isNotEmpty()) Text(tr("От папки «${b.folderById[t.folderId]?.title}»: ", "From the folder «${b.folderById[t.folderId]?.title}»: ") + fromFolder.joinToString("  ") { "#$it" },
+        style = T.smallB.copy(color = C.mute), modifier = Modifier.padding(top = 8.dp))
+    val offer = (b.allTags + own).distinctBy { it.lowercase() }.filter { o -> fromFolder.none { it.equals(o, true) } }
+    if (offer.isNotEmpty()) FlowRow(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        offer.forEach { tag ->
+            val on = own.any { it.equals(tag, true) }
+            Pill("#$tag", on) { set(if (on) own.filterNot { it.equals(tag, true) } else own + tag) }
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Field(fresh, { fresh = it.replace(",", "") }, tr("Новый тег", "A new tag"), Modifier.weight(1f))
+        Spacer(Modifier.size(8.dp))
+        Btn(tr("Добавить", "Add"), enabled = tagsOf(fresh).isNotEmpty(), small = true) { set(own + tagsOf(fresh)); fresh = "" }
+    }
 }

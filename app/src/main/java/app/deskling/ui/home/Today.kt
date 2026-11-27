@@ -276,7 +276,8 @@ fun Shelves(b: Book, nav: Nav) {
     val all = shelves(b)
     var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(if (b.inbox.isNotEmpty()) "inbox" else "today") }
     var folder by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(-1L) }
-    fun inFolder(l: List<Task>) = if (folder < 0) l else l.filter { it.folderId == folder }
+    var tag by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    fun inFolder(l: List<Task>) = (if (folder < 0) l else l.filter { it.folderId == folder }).let { x -> if (tag.isEmpty()) x else x.filter { b.hasTag(it, tag) } }
     val sh = all.first { it.id == tab }
     val list = inFolder(sh.tasks)
     androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 20.dp),
@@ -292,6 +293,30 @@ fun Shelves(b: Book, nav: Nav) {
                 Column(Modifier.width(64.dp).tap { nav.push(Screen.FolderEdit()) }, horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(52.dp).clip(CircleShape).border(1.5.dp, C.line, CircleShape), contentAlignment = Alignment.Center) { Text("+", style = T.h2.copy(color = C.mute)) }
                     Text(tr("папка", "folder"), style = T.tiny, modifier = Modifier.padding(top = 3.dp))
+                }
+            }
+        }
+        // the tags as a second filter, once there are any
+        if (b.allTags.isNotEmpty()) item {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                b.allTags.forEach { g ->
+                    val on = tag.equals(g, true)
+                    Text("#$g", style = T.smallB.copy(color = if (on) C.bg else C.acc), maxLines = 1,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) C.acc else C.accSoft).tap { tag = if (on) "" else g }.padding(horizontal = 12.dp, vertical = 5.dp))
+                }
+            }
+        }
+        // a folder picked in the filter: the way into it (its page, the edit with the title, colour, rate and tags)
+        b.folderById[folder]?.let { f ->
+            item {
+                val tint = Color(0xFF000000 or f.color)
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(14.dp)).background(tint.copy(alpha = .12f)).tap { nav.push(Screen.FolderPage(f.id)) }
+                    .padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(f.title, style = T.smallB, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (f.tagList.isNotEmpty()) Text(f.tagList.joinToString("  ") { "#$it" }, style = T.tiny, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(tr("открыть папку →", "open the folder →"), style = T.smallB.copy(color = tint))
                 }
             }
         }

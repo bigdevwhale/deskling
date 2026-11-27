@@ -197,6 +197,7 @@ fun TimeScreen(b: Book, nav: Nav) {
             }
         } else Text(tr("За этот срок ничего не засекали.", "Nothing timed in this period."), style = T.body.copy(color = C.mute), textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
+        TagStats(b, list, from, to, total)
         Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Door("ic_ledger", tr("Журнал", "Log"), if (list.isNotEmpty()) "${list.size}" else null, Modifier.weight(1f)) { log = true }
             Door("ic_hourglass", tr("Добавить", "Add"), tr("вручную", "by hand"), Modifier.weight(1f)) { edit = Spent(start = msAt(b.today, 10 * 60), end = msAt(b.today, 11 * 60)) }
@@ -216,6 +217,35 @@ fun TimeScreen(b: Book, nav: Nav) {
         LogList(b, list) { log = false; edit = it }
     }
     edit?.let { sp -> SpentSheet(b, sp) { edit = null } }
+}
+
+/**
+ * The tags over the period: the hours on everything with a tag and the tasks with it done (a task has its own tags and its folder's).
+ * A thing with two tags counts in both, so the rows may add up to more than the dial.
+ */
+@Composable
+private fun TagStats(b: Book, list: List<Spent>, from: Long, to: Long, total: Int) {
+    val doneIn = b.done.filter { it.doneDay in from..to }
+    val tags = (b.allTags + b.folders.flatMap { it.tagList } + doneIn.flatMap { it.tagList }).distinctBy { it.lowercase() }
+    if (tags.isEmpty()) return
+    // time on a task counts for the task's tags (its own and its folder's); time with no task, for the folder's
+    fun has(sp: Spent, t: String) = b.byId[sp.taskId]?.let { b.hasTag(it, t) } ?: (b.folderById[sp.folderId]?.tagList?.any { it.equals(t, true) } == true)
+    val rows = tags.map { t -> Triple(t, list.filter { has(it, t) }.sumOf { b.mins(it) }, doneIn.count { b.hasTag(it, t) }) }
+        .filter { it.second > 0 || it.third > 0 }.sortedWith(compareByDescending<Triple<String, Int, Int>> { it.second }.thenByDescending { it.third })
+    if (rows.isEmpty()) return
+    Text(tr("ПО ТЕГАМ", "BY TAG"), style = T.sec, modifier = Modifier.padding(top = 18.dp, bottom = 6.dp))
+    rows.forEach { (t, m, n) ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("#$t", style = T.small.copy(color = C.ink), modifier = Modifier.width(110.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(50)).background(C.track)) {
+                if (m > 0) Box(Modifier.fillMaxWidth((m.toFloat() / maxOf(1, total)).coerceIn(.03f, 1f)).height(10.dp).clip(RoundedCornerShape(50)).background(C.acc))
+            }
+            Column(Modifier.width(78.dp), horizontalAlignment = Alignment.End) {
+                Text(if (m > 0) hrs(m) else "—", style = T.smallB)
+                if (n > 0) Text(app.deskling.domain.count(n, "дело", "дела", "дел", "task done", "tasks done"), style = T.tiny)
+            }
+        }
+    }
 }
 
 /** A button of the tab: a picture, a word, a small note. */

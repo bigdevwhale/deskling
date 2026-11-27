@@ -35,15 +35,15 @@ data class Backup(val tasks: List<Task>, val folders: List<Folder>, val settings
             .put("inbox", t.inbox).put("day", t.day).put("time", t.time).put("deadline", t.deadline).put("shelf", t.shelf).put("someday", t.someday)
             .put("urgent", t.urgent).put("important", t.important).put("stage", t.stage).put("context", t.context).put("estimate", t.estimate)
             .put("waitFor", t.waitFor).put("kind", t.kind).put("until", t.until).put("remind", t.remind).put("repeat", t.repeat).put("checks", t.checks)
-            .put("done", t.done).put("doneDay", t.doneDay).put("frog", t.frog).put("dropped", t.dropped).put("order", t.order)
+            .put("done", t.done).put("doneDay", t.doneDay).put("frog", t.frog).put("dropped", t.dropped).put("order", t.order).put("tags", t.tags)
         private fun task(j: JSONObject) = Task(j.getLong("id"), j.getString("title"), j.optString("note"), j.optLong("folder"), j.optLong("created"),
             j.optBoolean("inbox"), j.optLong("day"), j.optInt("time", -1), j.optLong("deadline"), j.optLong("shelf"), j.optBoolean("someday"),
             j.optBoolean("urgent"), j.optBoolean("important"), j.optInt("stage"), j.optString("context"), j.optInt("estimate"), j.optString("waitFor"),
             j.optInt("kind"), j.optLong("until"), j.optLong("remind"), j.optString("repeat"), j.optString("checks"), j.optLong("done"), j.optLong("doneDay"),
-            j.optLong("frog"), j.optBoolean("dropped"), j.optInt("order"))
+            j.optLong("frog"), j.optBoolean("dropped"), j.optInt("order"), j.optString("tags"))
         private fun folder(f: Folder) = JSONObject().put("id", f.id).put("title", f.title).put("species", f.species).put("name", f.name).put("color", f.color)
-            .put("since", f.since).put("order", f.order).put("closed", f.closed).put("shiny", f.shiny).put("note", f.note).put("rate", f.rate)
+            .put("since", f.since).put("order", f.order).put("closed", f.closed).put("shiny", f.shiny).put("note", f.note).put("rate", f.rate).put("tags", f.tags)
         private fun folder(j: JSONObject) = Folder(j.getLong("id"), j.getString("title"), j.getString("species"), j.optString("name"), j.optLong("color"),
-            j.optLong("since"), j.optInt("order"), j.optLong("closed"), j.optBoolean("shiny"), j.optString("note"), j.optInt("rate"))
+            j.optLong("since"), j.optInt("order"), j.optLong("closed"), j.optBoolean("shiny"), j.optString("note"), j.optInt("rate"), j.optString("tags"))
     }
 }

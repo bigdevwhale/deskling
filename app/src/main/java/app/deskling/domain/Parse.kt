@@ -5,7 +5,7 @@ import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
 
 /**
- * What the Secretary understood from one line: «позвонить заказчику в пятницу в 15:00 #Ремонт @звонки ~30м».
+ * What the Secretary understood from one line: «позвонить заказчику в пятницу в 15:00 #Ремонт @звонки +клиенты ~30м».
  * The words she understood are taken out of [title]; [heard] lists them for the little tags under the field.
  */
 data class Draft(
@@ -25,6 +25,7 @@ data class Draft(
     val until: Long = 0,
     val repeat: String = "",
     val remind: Boolean = false,
+    val tags: List<String> = emptyList(),
     val heard: List<String> = emptyList(),
 )
 
@@ -121,8 +122,9 @@ object Parse {
         }
         val t = today
 
-        // tags first: #folder @context
+        // tags first: #folder @context +tag (a word after the plus, so «+7 999…» stays a phone number)
         once(rx("(?<=\\s)#([\\p{L}\\d_-]+)")) { st.d = st.d.copy(folder = it.groupValues[1].replace('_', ' ')); true }
+        repeat(5) { once(rx("(?<=\\s)\\+(\\p{L}[\\p{L}\\d_-]*)")) { st.d = st.d.copy(tags = st.d.tags + it.groupValues[1].replace('_', ' ')); true } }
         once(rx("(?<=\\s)@([\\p{L}\\d_-]+)")) { st.d = st.d.copy(context = contextOf(it.groupValues[1])); true }
         // ~30м, ≈1,5ч
         once(rx("[~≈]\\s*(\\d+(?:[.,]\\d+)?)\\s*(ч|час\\p{L}*|h|hours?|м|мин\\p{L}*|m|min\\p{L}*)$Z")) {
