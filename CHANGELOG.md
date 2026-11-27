@@ -12,10 +12,12 @@ then close it like any HTML comment. The release notes carry it, and the chat bo
 - Tasks take tags too: «+promotion» in the line, or one tap on a tag already in use in the task's card; a task carries its folder's tags as well. «#tag» means the tag when there's no such folder.
 - The task lists filter by tag; a folder picked in the filter opens with «open the folder →».
 - The Time tab counts by tag too: the hours and the tasks done with each tag over the period, the task's own tags and its folder's (#1).
+- Home-screen widgets (#2): «Today» lists today's tasks to tick off right there, tap one to open it, «+» to write a new one; «Quick note» puts a thought straight into the inbox. Both write over the home screen without opening the app, by voice too.
 
 <!-- tg
 Теги у папок и у дел: например, «клиенты» или «продвижение». В строке записи – «+продвижение».
 На вкладке «Время» видно, сколько часов и дел ушло на каждый тег за период.
+Виджеты: «Сегодня» – отмечать сделанное и добавлять дела прямо с рабочего стола, «Заметка» – мысль сразу во входящие.
 -->
 
 ## [1.0.0] - 2026-11-26

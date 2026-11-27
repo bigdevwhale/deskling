@@ -121,6 +121,8 @@ dependencies {
     // Installs the libraries' startup profiles on sideloaded APKs, so the first screen opens fast.
     implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.work)
+    // The home-screen widgets: today's tasks to tick off, and a quick note.
+    implementation(libs.androidx.glance.appwidget)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)

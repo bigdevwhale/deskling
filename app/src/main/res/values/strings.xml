@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Deskling</string>
+    <string name="widget_today">Today</string>
+    <string name="widget_today_about">Tasks for today: tick them off or add one</string>
+    <string name="widget_note">Quick note</string>
+    <string name="widget_note_about">A thought straight to the inbox</string>
 </resources>

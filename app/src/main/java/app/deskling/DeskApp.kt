@@ -25,6 +25,7 @@ import app.deskling.domain.weekStart
 import app.deskling.domain.tr
 import app.deskling.notify.Alarms
 import app.deskling.notify.Timer
+import app.deskling.widget.Widgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -103,6 +104,7 @@ class AppContainer(context: Context) {
         val id = if (t.id == 0L) dao.insert(fixed.copy(order = (dao.taskList().maxOfOrNull { it.order } ?: 0) + 1)) else { dao.update(fixed); t.id }
         val out = fixed.copy(id = id)
         Alarms.sync(app, out)
+        Widgets.refresh(app)
         out
     }
 
@@ -116,7 +118,7 @@ class AppContainer(context: Context) {
     }
     suspend fun reopen(t: Task) = saveTask(t.copy(done = 0, doneDay = 0, stage = 1, dropped = false))
     suspend fun drop(t: Task) = saveTask(t.copy(dropped = true))
-    suspend fun deleteTask(t: Task) = lock.withLock { dao.deleteTask(t.id); dao.untask(t.id); Alarms.cancel(app, t.id) }
+    suspend fun deleteTask(t: Task) = lock.withLock { dao.deleteTask(t.id); dao.untask(t.id); Alarms.cancel(app, t.id); Widgets.refresh(app) }
 
     private fun next(t: Task): Task? {
         if (t.repeat.isEmpty()) return null
@@ -144,6 +146,7 @@ class AppContainer(context: Context) {
         val d = clock()
         dao.taskList().filter { it.frog == d && it.open }.forEach { dao.update(it.copy(frog = 0)) }
         if (t != null) dao.update(t.copy(frog = d, day = if (t.day == 0L || t.day > d) d else t.day, inbox = false))
+        Widgets.refresh(app)
     }
 
     /** The Табель's «make it fit»: the moves Book.unload suggests. */
@@ -233,6 +236,7 @@ class AppContainer(context: Context) {
         settings.update { b.settings }
         Say.fem = b.settings.fem
         Alarms.syncAll(app)
+        Widgets.refresh(app)
     }
 }
 
