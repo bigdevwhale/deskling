@@ -211,7 +211,7 @@ fun Sheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 fun Field(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, number: Boolean = false, style: TextStyle = T.body, single: Boolean = true, center: Boolean = false,
-          autoFocus: Boolean = false) {
+          autoFocus: Boolean = false, onDone: (() -> Unit)? = null) {
     // a field that is the whole point of its dialog takes the focus, and the keyboard comes up by itself
     val focus = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
     if (autoFocus) androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(120); runCatching { focus.requestFocus() } }
@@ -225,7 +225,10 @@ fun Field(value: String, onChange: (String) -> Unit, hint: String, modifier: Mod
     Box(modifier.clip(RoundedCornerShape(8.dp)).background(C.card).drawBehind { drawLine(rule, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1.dp.toPx()) }.padding(horizontal = 12.dp, vertical = 11.dp)) {
         if (value.isEmpty()) Text(hint, style = style.copy(color = C.mute), modifier = if (center) Modifier.fillMaxWidth() else Modifier, textAlign = if (center) TextAlign.Center else null)
         BasicTextField(tv, { tv = it; if (it.text != value) onChange(it.text) }, modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused = it.isFocused }, textStyle = style.copy(color = C.ink, textAlign = if (center) TextAlign.Center else TextAlign.Start), singleLine = single,
-            keyboardOptions = if (number) KeyboardOptions(keyboardType = KeyboardType.Decimal) else KeyboardOptions.Default, cursorBrush = SolidColor(C.acc))
+            keyboardOptions = if (number) KeyboardOptions(keyboardType = KeyboardType.Decimal) else if (onDone != null) KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done) else KeyboardOptions.Default,
+            // [onDone]: the keyboard's tick acts (adds the item, saves the line) and the keyboard stays for the next one
+            keyboardActions = if (onDone != null) androidx.compose.foundation.text.KeyboardActions(onDone = { onDone() }) else androidx.compose.foundation.text.KeyboardActions.Default,
+            cursorBrush = SolidColor(C.acc))
     }
 }
 

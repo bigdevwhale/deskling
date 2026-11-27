@@ -51,6 +51,12 @@ data class Routine(
     }
 }
 
+/** A ready list of steps («Публикация поста»: текст, картинка, хэштеги…) to put into a task in one tap. */
+data class Checklist(val name: String, val items: List<String>) {
+    fun json(): JSONObject = JSONObject().put("n", name).put("i", JSONArray(items))
+    companion object { fun of(j: JSONObject) = Checklist(j.optString("n"), j.optJSONArray("i")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()) }
+}
+
 /** Everything that isn't a task or a folder. */
 data class Settings(
     val onboarded: Boolean = false,
@@ -74,7 +80,10 @@ data class Settings(
     val sent: Map<String, Long> = emptyMap(),    // the day each daily note was last sent
     val returned: Set<Long> = emptySet(),        // shelved tasks already brought back (ids)
     val money: String = "",                      // the currency sign for client rates, "" = the language's
+    val lists: List<Checklist> = emptyList(),    // ready lists of steps
+    val folderLists: Map<String, String> = emptyMap(), // folder id → the ready list its new tasks start with
 ) {
+    fun list(name: String) = lists.firstOrNull { it.name.equals(name, true) }
     fun json(): JSONObject = JSONObject().apply {
         put("onboarded", onboarded); put("fem", fem); put("theme", theme); put("seen", JSONArray(seen.toList()))
         put("spent", spent); put("bonus", bonus); put("claimed", JSONArray(claimed.toList())); put("items", JSONArray(items.toList()))
@@ -83,6 +92,7 @@ data class Settings(
         put("routine", routine.json()); put("briefs", JSONArray(briefs.toList())); put("reviews", JSONArray(reviews.toList()))
         put("contexts", JSONArray(contexts)); put("digest", digest); put("closing", closing)
         put("sent", JSONObject().apply { sent.forEach { (k, v) -> put(k, v) } }); put("returned", JSONArray(returned.toList())); put("money", money)
+        put("lists", JSONArray(lists.map { it.json() })); put("folderLists", JSONObject().apply { folderLists.forEach { (k, v) -> put(k, v) } })
     }
 
     companion object {
@@ -95,7 +105,8 @@ data class Settings(
                 j.optInt("spent"), j.optInt("bonus"), list("claimed").toSet(), list("items").toSet(), ints("ranks"), list("stamps").toSet(),
                 strs("names"), list("shiny").toSet(), Routine.of(j.optJSONObject("routine")), longs("briefs"), longs("reviews"), list("contexts"),
                 j.optBoolean("digest", true), j.optBoolean("closing", true),
-                j.optJSONObject("sent")?.let { o -> o.keys().asSequence().associateWith { o.getLong(it) } } ?: emptyMap(), longs("returned"), j.optString("money"))
+                j.optJSONObject("sent")?.let { o -> o.keys().asSequence().associateWith { o.getLong(it) } } ?: emptyMap(), longs("returned"), j.optString("money"),
+                j.optJSONArray("lists")?.let { a -> (0 until a.length()).map { Checklist.of(a.getJSONObject(it)) } } ?: emptyList(), strs("folderLists"))
         }
     }
 }

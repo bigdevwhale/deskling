@@ -383,6 +383,7 @@ fun FolderEditPage(id: Long, b: Book, nav: Nav) {
     var note by rememberSaveable { mutableStateOf(old?.note ?: "") }
     var rate by rememberSaveable { mutableStateOf(old?.rate?.takeIf { it > 0 }?.toString() ?: "") }
     var tags by rememberSaveable { mutableStateOf(old?.tagList?.joinToString(", ") ?: "") }
+    var steps by rememberSaveable { mutableStateOf(b.s.folderLists[id.toString()]?.takeIf { b.s.list(it) != null } ?: "") }
     var del by remember { mutableStateOf(false) }
     val kind = Staff.of(species)!!
     Page(if (old == null) tr("Новая папка", "New folder") else tr("Папка", "Folder"), { nav.pop() }) {
@@ -429,12 +430,21 @@ fun FolderEditPage(id: Long, b: Book, nav: Nav) {
             Field(rate, { v -> rate = v.filter { it.isDigit() }.take(7) }, tr("Ставка в час (необязательно)", "Hourly rate (optional)"), Modifier.weight(1f), number = true)
             Text("  " + app.deskling.ui.time.moneySign(b) + tr(" / ч", " / h"), style = T.bodyB.copy(color = C.mute))
         }
+        // the steps every new task here starts with
+        Section(tr("Пункты для новых дел", "Steps for new tasks"))
+        if (b.s.lists.isEmpty()) Text(tr("Сохрани пункты любого дела готовым списком (Пункты → «Сохранить как готовый список»), и его можно будет выбрать здесь: новые дела папки получат его сами.",
+            "Save any task's steps as a ready list (Checklist → «Save as a ready list») and pick it here: the folder's new tasks get it by themselves."), style = T.small)
+        else FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Pill(tr("без пунктов", "none"), steps.isEmpty()) { steps = "" }
+            b.s.lists.forEach { l -> Pill(l.name + " \u00B7 " + l.items.size, steps.equals(l.name, true), icon = "prop_letter") { steps = l.name } }
+        }
         Spacer(Modifier.height(16.dp))
         Btn(tr("Сохранить", "Save"), Modifier.fillMaxWidth(), enabled = title.isNotBlank()) {
             val f = (old ?: Folder(title = "", species = species, name = "", color = color, since = c.clock())).copy(title = title.trim(), species = species,
                 name = name.trim().ifBlank { kind.defaultName }, color = color, note = note.trim(), rate = rate.toIntOrNull() ?: 0,
                 tags = tagsOf(tags).joinToString(", "))
-            c.write { val nid = saveFolder(f); if (old == null) { nav.replace(Screen.FolderPage(nid)) } else nav.pop() }
+            val st = steps
+            c.write { val nid = saveFolder(f); setFolderList(nid, st); if (old == null) { nav.replace(Screen.FolderPage(nid)) } else nav.pop() }
         }
         if (old != null) Ghost(tr("Удалить папку", "Delete the folder"), Modifier.fillMaxWidth().padding(top = 8.dp), color = C.bad) { del = true }
     }

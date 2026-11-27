@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.room.withTransaction
 import app.deskling.data.Backup
+import app.deskling.data.Checklist
 import app.deskling.data.Db
 import app.deskling.data.Folder
 import app.deskling.data.SettingsStore
@@ -100,7 +101,10 @@ class AppContainer(context: Context) {
     fun at(day: Long, min: Int): Long = LocalDate.ofEpochDay(day).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() + min * 60_000L
 
     suspend fun saveTask(t: Task): Task = lock.withLock {
-        val fixed = t.copy(until = if (t.trip && t.until < t.day) t.day else t.until)
+        var fixed = t.copy(until = if (t.trip && t.until < t.day) t.day else t.until)
+        // a new task in a folder with a ready list starts with its steps
+        if (t.id == 0L && t.checks.isEmpty() && t.folderId > 0) settings.now().let { s -> s.folderLists[t.folderId.toString()]?.let { s.list(it) } }
+            ?.let { l -> fixed = fixed.withItems(l.items.map { it to false }) }
         val id = if (t.id == 0L) dao.insert(fixed.copy(order = (dao.taskList().maxOfOrNull { it.order } ?: 0) + 1)) else { dao.update(fixed); t.id }
         val out = fixed.copy(id = id)
         Alarms.sync(app, out)
@@ -158,6 +162,21 @@ class AppContainer(context: Context) {
         if (f.id == 0L) dao.insert(f.copy(order = (dao.folderList().maxOfOrNull { it.order } ?: -1) + 1, shiny = Random.nextInt(40) == 0))
         else { dao.update(f); f.id }
     }
+    // ---------- ready lists of steps ----------
+
+    /** Saves the steps under [name]; a list of that name is replaced. */
+    suspend fun saveList(name: String, items: List<String>) = settings.update { s ->
+        val l = Checklist(name.trim(), items.map { it.trim() }.filter { it.isNotEmpty() })
+        s.copy(lists = s.lists.filterNot { it.name.equals(l.name, true) } + l)
+    }
+    suspend fun deleteList(name: String) = settings.update { s ->
+        s.copy(lists = s.lists.filterNot { it.name.equals(name, true) }, folderLists = s.folderLists.filterValues { !it.equals(name, true) })
+    }
+    /** The ready list a folder's new tasks start with; "" for none. */
+    suspend fun setFolderList(folder: Long, name: String) = settings.update { s ->
+        s.copy(folderLists = if (name.isEmpty()) s.folderLists - folder.toString() else s.folderLists + (folder.toString() to name))
+    }
+
     suspend fun deleteFolder(f: Folder) = lock.withLock { dao.unfile(f.id); dao.unfileSpent(f.id); dao.deleteFolder(f.id) }
 
     // ---------- the stopwatch ----------

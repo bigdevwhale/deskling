@@ -1,5 +1,12 @@
 package app.deskling.ui.tasks
 
+import androidx.compose.foundation.layout.offset
+import kotlin.math.roundToInt
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.layout.onSizeChanged
 import android.content.Intent
 import android.provider.CalendarContract
 import android.speech.RecognizerIntent
@@ -323,7 +330,11 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
     var del by remember { mutableStateOf(false) }
     // tags picked by hand on a new task: kept when the title is understood again
     var picked by remember { mutableStateOf(base.tags) }
-    val items = remember { mutableStateListOf<Pair<String, Boolean>>().apply { addAll(base.items) } }
+    val items = remember { mutableStateListOf<Pair<String, Boolean>>().apply {
+        addAll(base.items)
+        // a new task in a folder with a ready list starts with its steps
+        if (old == null && isEmpty()) b.s.folderLists[base.folderId.toString()]?.let { b.s.list(it) }?.let { l -> addAll(l.items.map { it to false }) }
+    } }
     val mode = when { t.someday -> When.SOMEDAY; t.shelf > 0 -> When.SHELF; t.day > 0 -> When.DAY; t.deadline > 0 -> When.DEADLINE; else -> When.NONE }
 
     fun result(): Task {
@@ -612,20 +623,40 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
         "items" -> Sheet({ sheet = null }) {
             var newItem by remember { mutableStateOf("") }
             Text(if (t.trip) tr("Собрать в дорогу", "To pack") else tr("Пункты", "Checklist"), style = T.title)
+            // the steps; the handle on the right drags one up or down
+            var dragging by remember { mutableStateOf(-1) }
+            var dy by remember { mutableStateOf(0f) }
+            var rowH by remember { mutableStateOf(1f) }
             items.forEachIndexed { i, (s, on) ->
-                Row(Modifier.fillMaxWidth().tap { items[i] = s to !on }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                val lifted = i == dragging
+                Row(Modifier.fillMaxWidth().onSizeChanged { rowH = it.height.toFloat().coerceAtLeast(1f) }
+                    .offset { IntOffset(0, if (lifted) dy.roundToInt() else 0) }.zIndex(if (lifted) 1f else 0f)
+                    .clip(RoundedCornerShape(8.dp)).background(if (lifted) C.card2 else Color.Transparent)
+                    .tap { items[i] = s to !on }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(22.dp).clip(RoundedCornerShape(4.dp)).border(1.5.dp, C.frame, RoundedCornerShape(4.dp)).background(if (on) C.accSoft else Color.Transparent), contentAlignment = Alignment.Center) {
                         if (on) Icon(Icons.CHECK, C.acc, 16.dp)
                     }
                     Text(s, style = T.body.copy(color = if (on) C.mute else C.ink), modifier = Modifier.weight(1f).padding(start = 10.dp))
                     Box(Modifier.size(30.dp).tap { items.removeAt(i) }, contentAlignment = Alignment.Center) { Icon(Icons.CLOSE, C.mute, 14.dp) }
+                    if (items.size > 1) Box(Modifier.size(36.dp).pointerInput(Unit) {
+                        detectDragGestures(onDragStart = { dragging = i; dy = 0f }, onDragEnd = { dragging = -1; dy = 0f }, onDragCancel = { dragging = -1; dy = 0f }) { ch, d ->
+                            ch.consume()
+                            dy += d.y
+                            val cur = dragging
+                            if (cur < 0) return@detectDragGestures
+                            if (dy > rowH / 2 && cur < items.lastIndex) { items.add(cur + 1, items.removeAt(cur)); dragging = cur + 1; dy -= rowH }
+                            else if (dy < -rowH / 2 && cur > 0) { items.add(cur - 1, items.removeAt(cur)); dragging = cur - 1; dy += rowH }
+                        }
+                    }, contentAlignment = Alignment.Center) { Text("\u2261", style = T.h2.copy(color = C.mute)) }
                 }
             }
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Field(newItem, { newItem = it }, if (t.trip) tr("Паспорт, зарядка, костюм…", "Passport, charger, suit…") else tr("Новый пункт", "A new item"), Modifier.weight(1f), autoFocus = items.isEmpty())
+                Field(newItem, { newItem = it }, if (t.trip) tr("Паспорт, зарядка, костюм…", "Passport, charger, suit…") else tr("Новый пункт", "A new item"), Modifier.weight(1f), autoFocus = items.isEmpty(),
+                    onDone = { if (newItem.isNotBlank()) { items.add(newItem.trim() to false); newItem = "" } })
                 Box(Modifier.padding(start = 6.dp).size(42.dp).clip(CircleShape).background(C.accSoft).tap { if (newItem.isNotBlank()) { items.add(newItem.trim() to false); newItem = "" } },
                     contentAlignment = Alignment.Center) { Icon(Icons.PLUS, C.acc, 20.dp) }
             }
+            ReadyLists(b, items.map { it.first } + listOfNotNull(newItem.trim().ifEmpty { null }), onPut = { l -> items.addAll(l.items.filter { x -> items.none { it.first.equals(x, true) } }.map { it to false }) })
             if (t.trip && items.isEmpty()) Text(tr("Взять стандартный список", "Use the standard list"), style = T.smallB.copy(color = C.acc), modifier = Modifier.padding(top = 8.dp).tap {
                 items.addAll((if (Lang.ru) listOf("Паспорт", "Билеты", "Зарядка", "Ноутбук", "Документы для встречи", "Смена одежды") else
                     listOf("Passport", "Tickets", "Charger", "Laptop", "Papers for the meeting", "A change of clothes")).map { it to false })
@@ -880,4 +911,48 @@ fun TagsSheet(b: Book, t: Task, onChange: (String) -> Unit) {
         Spacer(Modifier.size(8.dp))
         Btn(tr("Добавить", "Add"), enabled = tagsOf(fresh).isNotEmpty(), small = true) { set(own + tagsOf(fresh)); fresh = "" }
     }
+}
+
+/**
+ * The ready lists of steps under a task's checklist: put one in with a tap, save the steps as a new one.
+ * «Изменить» lets a list be thrown away.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ReadyLists(b: Book, steps: List<String>, onPut: (app.deskling.data.Checklist) -> Unit) {
+    val c = LocalContext.current.container
+    var naming by remember { mutableStateOf<String?>(null) }
+    var manage by remember { mutableStateOf(false) }
+    val lists = b.s.lists
+    if (lists.isNotEmpty()) {
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Вставить готовый список", "Put in a ready list"), style = T.smallB.copy(color = C.mute), modifier = Modifier.weight(1f))
+            Text(if (manage) tr("готово", "done") else tr("изменить", "edit"), style = T.smallB.copy(color = C.acc), modifier = Modifier.tap { manage = !manage }.padding(4.dp))
+        }
+        FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            lists.forEach { l ->
+                if (manage) Pill("\u00D7 " + l.name, false, C.bad) { c.write { deleteList(l.name); say(tr("Список «${l.name}» убран", "List «${l.name}» removed")) } }
+                else Pill(l.name + " \u00B7 " + l.items.size, false, icon = "prop_letter") { onPut(l) }
+            }
+        }
+    }
+    if (steps.isNotEmpty()) {
+        val name = naming
+        if (name == null) Text(tr("Сохранить эти пункты как готовый список…", "Save these steps as a ready list…"), style = T.smallB.copy(color = C.acc),
+            modifier = Modifier.padding(top = 12.dp).tap { naming = "" }.padding(vertical = 4.dp))
+        else {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Field(name, { naming = it }, tr("Название: «Публикация поста»", "Name: «Publishing a post»"), Modifier.weight(1f), autoFocus = true)
+                Spacer(Modifier.size(8.dp))
+                Btn(tr("Сохранить", "Save"), enabled = name.isNotBlank(), small = true) {
+                    val n = name.trim(); val l = steps.toList()
+                    c.write { saveList(n, l); say(tr("Готовый список «$n» сохранён", "Ready list «$n» saved")) }
+                    naming = null
+                }
+            }
+            if (lists.any { it.name.equals(name.trim(), true) }) Text(tr("Список с таким названием заменится.", "The list with this name will be replaced."), style = T.tiny,
+                modifier = Modifier.padding(top = 4.dp))
+        }
+    } else if (lists.isEmpty()) Text(tr("Шаги, которые повторяются, можно сохранить готовым списком и потом вставлять в одно касание.",
+        "Steps that come again and again can be saved as a ready list and put in with one tap."), style = T.small, modifier = Modifier.padding(top = 12.dp))
 }
