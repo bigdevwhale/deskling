@@ -6,6 +6,20 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.2.0] - 2026-11-29
+
+- **A calendar (#14).** The «Month» view is a calendar now, like the one on a wall or in a phone: every day with its tasks as strips in the folder's colour, done ones crossed out, due dates in a red outline, repeats to come in outline, steps of longer tasks; weekends dimmed, «today» to jump back. A tap on a day lists it, with «+ a task for this day».
+- **Any repeat (#9).** «Repeat» has the first and the last working day of the month (your own working days) and a rule of your own: every N days, weeks, months or years; chosen weekdays, every week or every few; a date of the month or its last day; the 2nd Wednesday or the last Friday of the month. The next dates are shown before it's set, and a task moves onto the rule's first day.
+- **Steps over the days (#10).** Each step of a checklist can have its own day, and «Spread over the days till the due date» lays them out over the working days. Today's steps (and ones left from earlier days) show on «Today», to tick right there.
+- **Two things at one hour (#8).** Picking an hour already taken, the secretary says what is there and offers «after it», «to tomorrow», «hand it over» or «urgent – keep it».
+
+<!-- tg
+Месяц стал настоящим календарём: дела в клетках цветом папки, сроки, повторы и шаги видны на каждый день
+Повторы теперь любые: каждые N дней или недель, по выбранным дням недели, такого-то числа, во вторую среду, в первый или последний рабочий день месяца
+Шаги дела можно разложить по дням до срока – каждый появится в «Сегодня» в свой день
+Если ставишь дело на занятое время, секретарь подскажет и предложит перенести или поручить
+-->
+
 ## [1.1.0] - 2026-11-27
 
 - Folders take tags («clients», «promotion»), typed in the folder or picked from the ones already used; the folder page shows them.

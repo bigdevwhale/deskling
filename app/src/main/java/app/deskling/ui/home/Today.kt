@@ -101,6 +101,24 @@ fun TodayScreen(b: Book, nav: Nav) {
         DeskScene(b, nav, top)
         if (top != null) key2(top.id) { NowCard(b, nav, top, pile = list.size - 1, onLater = { later = later - top.id + top.id }) }
         else EmptyDay(b)
+        // steps of longer tasks set for today (#10): «подписать» from «Экспертиза»
+        val steps = b.stepsDue
+        if (steps.isNotEmpty()) {
+            val c = LocalContext.current.container
+            Text(tr("Шаги на сегодня", "Steps for today"), style = T.h3, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp))
+            steps.forEach { (t, s) ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp)).background(C.card2).tap { nav.push(Screen.TaskEdit(t.id)) }
+                    .padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(24.dp).clip(CircleShape).border(1.5.dp, C.ink.copy(alpha = .3f), CircleShape).tap { c.write { tickStep(t, s.text); say(tr("Шаг сделан: ", "Step done: ") + s.text) } })
+                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                        Text(s.text, style = T.bodyB)
+                        Text(tr("из «${t.title}»", "from «${t.title}»") + (if (s.day < b.today) tr(" · с ", " · since ") + app.deskling.ui.tasks.stepDay(b, s.day) else "") +
+                            (if (t.deadline > 0) tr(" · срок ", " · due ") + app.deskling.domain.fmtDayShort(t.deadline) else ""),
+                            style = T.small.copy(color = if (s.day < b.today) C.bad else C.mute), maxLines = 1)
+                    }
+                }
+            }
+        }
         // the day's progress as stamps, and the pile
         val done = b.doneToday.size; val total = done + list.size
         if (total > 0) Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {

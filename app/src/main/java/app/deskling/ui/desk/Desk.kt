@@ -98,7 +98,7 @@ fun DeskView(b: Book, nav: Nav, tool: Int) {
                 0 -> Trays(b, nav)
                 1 -> Board(b, nav)
                 2 -> Timesheet(b, nav)
-                else -> Month(b, nav)
+                else -> Calendar(b, nav)
             }
         }
     }
@@ -451,24 +451,3 @@ private fun DayRuler(b: Book, parts: List<Part>, awake: Int, free: Int, planned:
 // ---------------- the month ----------------
 
 /** A wall calendar: dots for tasks and deadlines; a tap shows the day. */
-@Composable
-private fun Month(b: Book, nav: Nav) {
-    var month by remember { mutableStateOf(YearMonth.from(LocalDate.ofEpochDay(b.today))) }
-    var day by remember { mutableLongStateOf(b.today) }
-    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp).verticalScroll(rememberScrollState())) {
-        Column(Modifier.fillMaxWidth().card().padding(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(38.dp).clip(CircleShape).tap { month = month.minusMonths(1) }, contentAlignment = Alignment.Center) { Icon(Icons.BACK, C.ink, 18.dp) }
-                Text(monthName(month.monthValue).replaceFirstChar { it.uppercase() } + " ${month.year}", style = T.h3.copy(fontFamily = app.deskling.ui.theme.Serif), modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-                Box(Modifier.size(38.dp).clip(CircleShape).tap { month = month.plusMonths(1) }, contentAlignment = Alignment.Center) { Icon(Icons.NEXT, C.ink, 18.dp) }
-            }
-            MonthGrid(b, month, day, mark = { d -> if (d < b.today) (b.doneByDay[d]?.size ?: 0).coerceAtMost(3) else b.on(d).size + b.deadlinesOn(d).size + b.shelf.count { it.shelf == d } }) { day = it }
-        }
-        Text(dayTitle(b, day), style = T.h3, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
-        val list = (if (day < b.today) b.doneByDay[day].orEmpty() else b.on(day) + b.deadlinesOn(day) + b.shelf.filter { it.shelf == day }).distinctBy { it.id }
-        list.forEach { t -> Slip(b, t, Modifier.padding(bottom = 6.dp), compact = true, showDay = false) { nav.push(Screen.TaskEdit(t.id)) } }
-        if (list.isEmpty()) Text(tr("Пусто.", "Nothing."), style = T.small)
-        if (day >= b.today) Ghost(tr("Дело на этот день", "A task for this day"), Modifier.fillMaxWidth().padding(top = 8.dp), small = true) { nav.push(Screen.TaskEdit(day = day)) }
-        Spacer(Modifier.height(20.dp))
-    }
-}

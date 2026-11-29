@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -335,10 +336,13 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
         // a new task in a folder with a ready list starts with its steps
         if (old == null && isEmpty()) b.s.folderLists[base.folderId.toString()]?.let { b.s.list(it) }?.let { l -> addAll(l.items.map { it to false }) }
     } }
+    // each step's own day (#10), by its text
+    val stepDays = remember { mutableStateMapOf<String, Long>().apply { base.steps.forEach { if (it.day > 0) put(it.text, it.day) } } }
+    var dayFor by remember { mutableStateOf<String?>(null) }
     val mode = when { t.someday -> When.SOMEDAY; t.shelf > 0 -> When.SHELF; t.day > 0 -> When.DAY; t.deadline > 0 -> When.DEADLINE; else -> When.NONE }
 
     fun result(): Task {
-        var r = t.withItems(items.toList()).copy(title = t.title.trim())
+        var r = t.withItems(items.toList(), stepDays.toMap()).copy(title = t.title.trim())
         if (r.remind > 0 && r.time >= 0 && r.day > 0 && old?.let { it.day != r.day || it.time != r.time } != false) r = r.copy(remind = c.at(r.day, r.time) - remindBefore(old, r))
         if (r.day == 0L) r = r.copy(remind = 0, repeat = if (r.deadline > 0) r.repeat else "")
         return r.copy(inbox = if (old == null) mode == When.NONE && r.folderId == 0L && r.waitFor.isBlank() else r.inbox && mode == When.NONE && r.folderId == 0L)
@@ -477,7 +481,8 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                                         Box(Modifier.size(22.dp).clip(CircleShape).then(if (on) Modifier.background(C.stamp) else Modifier.border(1.5.dp, C.ink.copy(alpha = .3f), CircleShape)), contentAlignment = Alignment.Center) {
                                             if (on) Icon(Icons.CHECK, Color.White, 14.dp)
                                         }
-                                        Text(txt, style = T.body.copy(color = if (on) C.mute else C.ink), modifier = Modifier.padding(start = 10.dp))
+                                        Text(txt, style = T.body.copy(color = if (on) C.mute else C.ink), modifier = Modifier.weight(1f).padding(start = 10.dp))
+                                        stepDays[txt]?.let { d -> Text(stepDay(b, d), style = T.smallB.copy(color = if (!on && d < b.today) C.bad else if (d == b.today) C.acc else C.mute)) }
                                     }
                                 }
                                 Text(tr("+ ещё пункт", "+ another item"), style = T.smallB.copy(color = C.mute), modifier = Modifier.tap { sheet = "items" }.padding(vertical = 4.dp))
@@ -535,7 +540,7 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
     }
 
     when (sheet) {
-        "when" -> Sheet({ sheet = null }) { WhenSheet(b, t, mode, onChange = { t = it }) { sheet = null } }
+        "when" -> Sheet({ sheet = null }) { WhenSheet(b, t, mode, onChange = { t = it }, onDelegate = { sheet = "wait" }) { sheet = null } }
         "tags" -> Sheet({ sheet = null }) {
             TagsSheet(b, t) { v -> t = t.copy(tags = v); picked = v }
             Btn(tr("Готово", "Done"), Modifier.fillMaxWidth().padding(top = 14.dp)) { sheet = null }
@@ -609,15 +614,17 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
             }
         }
         "repeat" -> Sheet({ sheet = null }) {
-            Text(tr("Повторять", "Repeat"), style = T.title)
-            Text(tr("Когда дело сделано, следующее появится само. В строке записи можно так: «каждый понедельник», «по будням», «раз в 2 недели».",
-                "When it's done, the next one appears by itself. When jotting down: «every Monday», «weekdays», «every 2 weeks»."), style = T.small)
-            FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("", "d", "wd", "w", "2w", "m", "y").forEach { r -> Pill(repeatName(r), t.repeat == r, icon = if (r.isEmpty()) null else "ic_scroll") {
-                    // a repeat needs a day to count from: a task with no date starts today
-                    t = if (r.isNotEmpty() && t.day == 0L && t.deadline == 0L) t.copy(repeat = r, day = b.today, inbox = false, shelf = 0, someday = false) else t.copy(repeat = r)
-                    sheet = null
-                } }
+            // any rule (#9); a repeat needs a day to count from: a task with no date starts on the rule's first day from today
+            RepeatSheet(b, t.repeat, if (t.day > 0) t.day else b.today) { r ->
+                val dated = t.day > 0 || t.deadline > 0
+                t = when {
+                    r.isEmpty() -> t.copy(repeat = r)
+                    !dated -> t.copy(repeat = r, day = app.deskling.domain.Repeat.firstFrom(r, b.today, b.r.workdays), inbox = false, shelf = 0, someday = false)
+                    // a rule tied to dates moves the day onto it («15-го», «по пн и ср», «в последний рабочий день»)
+                    t.day > 0 -> t.copy(repeat = r, day = app.deskling.domain.Repeat.firstFrom(r, t.day, b.r.workdays))
+                    else -> t.copy(repeat = r)
+                }
+                sheet = null
             }
         }
         "items" -> Sheet({ sheet = null }) {
@@ -637,7 +644,11 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                         if (on) Icon(Icons.CHECK, C.acc, 16.dp)
                     }
                     Text(s, style = T.body.copy(color = if (on) C.mute else C.ink), modifier = Modifier.weight(1f).padding(start = 10.dp))
-                    Box(Modifier.size(30.dp).tap { items.removeAt(i) }, contentAlignment = Alignment.Center) { Icon(Icons.CLOSE, C.mute, 14.dp) }
+                    // the step's own day (#10)
+                    val sd = stepDays[s]
+                    Text(if (sd != null) stepDay(b, sd) else tr("день", "day"), style = T.smallB.copy(color = if (sd != null) C.acc else C.mute),
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (sd != null) C.accSoft else Color.Transparent).tap { dayFor = s }.padding(horizontal = 8.dp, vertical = 4.dp))
+                    Box(Modifier.size(30.dp).tap { stepDays.remove(s); items.removeAt(i) }, contentAlignment = Alignment.Center) { Icon(Icons.CLOSE, C.mute, 14.dp) }
                     if (items.size > 1) Box(Modifier.size(36.dp).pointerInput(Unit) {
                         detectDragGestures(onDragStart = { dragging = i; dy = 0f }, onDragEnd = { dragging = -1; dy = 0f }, onDragCancel = { dragging = -1; dy = 0f }) { ch, d ->
                             ch.consume()
@@ -656,12 +667,37 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                 Box(Modifier.padding(start = 6.dp).size(42.dp).clip(CircleShape).background(C.accSoft).tap { if (newItem.isNotBlank()) { items.add(newItem.trim() to false); newItem = "" } },
                     contentAlignment = Alignment.Center) { Icon(Icons.PLUS, C.acc, 20.dp) }
             }
+            // the steps over the days up to the due date (#10)
+            if (items.count { !it.second } > 1) {
+                if (t.deadline > 0) Ghost(tr("Разложить по дням до срока (${fmtDayShort(t.deadline)})", "Spread over the days till ${fmtDayShort(t.deadline)}"), Modifier.fillMaxWidth().padding(top = 8.dp), small = true) {
+                    val from = if (t.day in b.today..t.deadline) t.day else b.today
+                    val open = items.filter { !it.second }.map { it.first }
+                    app.deskling.domain.Spread.days(open.size, from, t.deadline, b.r.workdays).forEachIndexed { k, d -> stepDays[open[k]] = d }
+                    c.say(tr("Шаги разложены по дням – каждый появится в «Сегодня» в свой день", "Steps spread over the days – each shows in «Today» on its day"))
+                }
+                else Text(tr("Задайте срок в «Когда» – и шаги можно будет разложить по дням до него.", "Set a due date in «When» to spread the steps over the days up to it."),
+                    style = T.small, modifier = Modifier.padding(top = 8.dp))
+            }
             ReadyLists(b, items.map { it.first } + listOfNotNull(newItem.trim().ifEmpty { null }), onPut = { l -> items.addAll(l.items.filter { x -> items.none { it.first.equals(x, true) } }.map { it to false }) })
             if (t.trip && items.isEmpty()) Text(tr("Взять стандартный список", "Use the standard list"), style = T.smallB.copy(color = C.acc), modifier = Modifier.padding(top = 8.dp).tap {
                 items.addAll((if (Lang.ru) listOf("Паспорт", "Билеты", "Зарядка", "Ноутбук", "Документы для встречи", "Смена одежды") else
                     listOf("Passport", "Tickets", "Charger", "Laptop", "Papers for the meeting", "A change of clothes")).map { it to false })
             })
             Btn(tr("Готово", "Done"), Modifier.fillMaxWidth().padding(top = 14.dp)) { if (newItem.isNotBlank()) items.add(newItem.trim() to false); sheet = null }
+        }
+    }
+    dayFor?.let { s ->
+        var month by remember(s) { mutableStateOf(YearMonth.from(LocalDate.ofEpochDay(stepDays[s] ?: b.today))) }
+        Popup({ dayFor = null }) {
+            Text(tr("День для шага", "A day for the step"), style = T.h3)
+            Text("«$s»", style = T.small, modifier = Modifier.padding(bottom = 6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(38.dp).clip(CircleShape).tap { month = month.minusMonths(1) }, contentAlignment = Alignment.Center) { Icon(Icons.BACK, C.ink, 18.dp) }
+                Text(monthName(month.monthValue).replaceFirstChar { it.uppercase() } + " ${month.year}", style = T.bodyB, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                Box(Modifier.size(38.dp).clip(CircleShape).tap { month = month.plusMonths(1) }, contentAlignment = Alignment.Center) { Icon(Icons.NEXT, C.ink, 18.dp) }
+            }
+            MonthGrid(b, month, stepDays[s] ?: 0L) { d -> stepDays[s] = d; dayFor = null }
+            Ghost(tr("Без дня", "No day"), Modifier.fillMaxWidth().padding(top = 8.dp), small = true) { stepDays.remove(s); dayFor = null }
         }
     }
     if (del && old != null) Popup({ del = false }) {
@@ -672,6 +708,11 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
         Btn(tr("В корзину", "To the basket"), Modifier.fillMaxWidth()) { del = false; c.write { drop(old) }; nav.pop() }
         Ghost(tr("Удалить совсем", "Delete for good"), Modifier.fillMaxWidth().padding(top = 8.dp), color = C.bad) { del = false; c.write { deleteTask(old) }; nav.pop() }
     }
+}
+
+/** A step's day, short: «сегодня», «завтра», «пн 30.11». */
+fun stepDay(b: Book, d: Long): String = when (d - b.today) {
+    0L -> tr("сегодня", "today"); 1L -> tr("завтра", "tomorrow"); -1L -> tr("вчера", "yesterday"); else -> fmtDayShort(d)
 }
 
 private fun folderIdFrom(b: Book, tag: String?): Long = if (tag.isNullOrBlank()) 0 else (b.folders.firstOrNull { it.closed == 0L && it.title.startsWith(tag, true) }
@@ -814,7 +855,7 @@ private fun Line(icon: String, label: String, value: String, last: Boolean = fal
 /** The «Когда» sheet: the five kinds as one wrapping row, then what that kind needs – all of it in sight, no sideways scrolling. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WhenSheet(b: Book, t: Task, mode: When, onChange: (Task) -> Unit, onDone: () -> Unit) {
+private fun WhenSheet(b: Book, t: Task, mode: When, onChange: (Task) -> Unit, onDelegate: () -> Unit = {}, onDone: () -> Unit) {
     var m by remember { mutableStateOf(mode) }
     var month by remember { mutableStateOf(YearMonth.from(LocalDate.ofEpochDay(listOf(t.day, t.deadline, b.today).first { it > 0 }))) }
     var time by remember { mutableStateOf(false) }
@@ -858,6 +899,25 @@ private fun WhenSheet(b: Book, t: Task, mode: When, onChange: (Task) -> Unit, on
                     TimeTile(-1, t.time < 0) { onChange(t.copy(time = -1)) }
                     std.forEach { x -> TimeTile(x, t.time == x) { onChange(t.copy(time = x)) } }
                     if (t.time >= 0 && t.time !in std) TimeTile(t.time, true) { time = true } else MoreTile(tr("другое", "other")) { time = true }
+                }
+                // two things at one hour (#8): the secretary says so and offers a way out
+                val clash = remember(t.day, t.time, t.estimate) { b.clashes(t) }
+                if (clash.isNotEmpty()) {
+                    val o = clash.first()
+                    val span = { x: Task -> if (x.estimate > 0) x.estimate else 60 }
+                    val free = remember(t.day, t.time, t.estimate) { b.freeFrom(t) }
+                    Column(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(14.dp)).background(C.bad.copy(alpha = .08f)).padding(12.dp)) {
+                        Text((b.s.names["secretary"] ?: tr("Тесёмка", "Tassel")) + ": " +
+                            tr("в это время уже «${o.title}» (${hm(o.time)}–${hm(o.time + span(o))})", "«${o.title}» is already at that hour (${hm(o.time)}–${hm(o.time + span(o))})") +
+                            (if (clash.size > 1) tr(" и ещё ${clash.size - 1}", " and ${clash.size - 1} more") else "") +
+                            tr(". Два дела в один час не уместить – если только это не горит.", ". Two things in one hour won't fit – unless it's urgent."), style = T.small.copy(color = C.ink))
+                        FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (free >= 0) Pill(tr("после него, в ${hm(free)}", "after it, at ${hm(free)}"), false, C.ok) { onChange(t.copy(time = free)) }
+                            Pill(tr("на завтра", "to tomorrow"), false) { onChange(t.copy(day = t.day + 1)) }
+                            Pill(tr("поручить кому-то…", "hand it over…"), false, C.blue, icon = "ic_envelope") { onDelegate() }
+                            Pill(tr("горит – оставить", "urgent – keep it"), false, C.bad) { onChange(t.copy(urgent = true)) }
+                        }
+                    }
                 }
                 Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Pill(tr("командировка", "business trip"), t.trip, C.blue, icon = "ic_suitcase") { onChange(t.copy(kind = if (t.trip) 0 else 1, until = if (t.trip) 0 else maxOf(t.until, t.day))); until = false }

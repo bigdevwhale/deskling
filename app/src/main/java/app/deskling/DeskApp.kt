@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import app.deskling.domain.Repeat
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -118,22 +119,21 @@ class AppContainer(context: Context) {
         // done stops the stopwatch running on it
         if (dao.running()?.taskId == t.id) stopTimer()
         saveTask(t.copy(done = now, doneDay = dayOf(now), stage = 2, inbox = false))
-        next(t)?.let { saveTask(it) }
+        next(t, settings.now().routine.workdays)?.let { saveTask(it) }
     }
+    /** Ticks one step of a task's checklist (#10, from «Today»). */
+    suspend fun tickStep(t: Task, text: String) = saveTask(t.withItems(t.items.map { if (it.first == text) it.first to true else it }))
     suspend fun reopen(t: Task) = saveTask(t.copy(done = 0, doneDay = 0, stage = 1, dropped = false))
     suspend fun drop(t: Task) = saveTask(t.copy(dropped = true))
     suspend fun deleteTask(t: Task) = lock.withLock { dao.deleteTask(t.id); dao.untask(t.id); Alarms.cancel(app, t.id); Widgets.refresh(app) }
 
-    private fun next(t: Task): Task? {
+    private fun next(t: Task, workdays: Set<Int>): Task? {
         if (t.repeat.isEmpty()) return null
         val base = if (t.day > 0) t.day else if (t.deadline > 0) t.deadline else clock()
-        val d = LocalDate.ofEpochDay(base)
-        val n = when (t.repeat) {
-            "d" -> base + 1; "wd" -> Parse.nextWorkday(base); "w" -> base + 7; "2w" -> base + 14
-            "m" -> d.plusMonths(1).toEpochDay(); "y" -> d.plusYears(1).toEpochDay(); else -> return null
-        }
+        // any rule (#9): every N days/weeks/months, chosen weekdays, a date or the nth weekday of the month, its first/last working day
+        val n = Repeat.next(t.repeat, base, workdays) ?: return null
         val shift = n - base
-        return t.copy(id = 0, done = 0, doneDay = 0, frog = 0, stage = 0, created = nowMs(), checks = t.withItems(t.items.map { it.first to false }).checks,
+        return t.copy(id = 0, done = 0, doneDay = 0, frog = 0, stage = 0, created = nowMs(), checks = t.withItems(t.items.map { it.first to false }, t.steps.associate { it.text to (if (it.day > 0) it.day + shift else 0) }).checks,
             day = if (t.day > 0) n else 0, deadline = if (t.deadline > 0) t.deadline + shift else 0, until = if (t.until > 0) t.until + shift else 0,
             remind = if (t.remind > 0) t.remind + shift * 86_400_000L else 0)
     }

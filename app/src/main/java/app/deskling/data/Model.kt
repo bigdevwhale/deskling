@@ -103,12 +103,28 @@ data class Task(
     val tagList: List<String> get() = tagsOf(tags)
     val trip get() = kind == 1
     val dated get() = day > 0
+    /**
+     * The checklist's steps. A step may have its own day (#10: «составить» today, «подписать» on Monday, «получить ответ»
+     * a day later), kept as «{epochDay}» right after the done flag: «0{20790}подписать».
+     */
+    val steps: List<Step> get() = checks.lines().filter { it.length > 1 }.map { l ->
+        val rest = l.drop(1)
+        val m = STEP_DAY.find(rest)
+        Step(if (m != null) rest.substring(m.range.last + 1) else rest, l[0] == '1', m?.groupValues?.get(1)?.toLongOrNull() ?: 0)
+    }
     /** The checklist as (text, ticked) pairs. */
-    val items: List<Pair<String, Boolean>> get() = checks.lines().filter { it.length > 1 }.map { it.drop(1) to (it[0] == '1') }
-    fun withItems(l: List<Pair<String, Boolean>>) = copy(checks = l.filter { it.first.isNotBlank() }.joinToString("\n") { (if (it.second) "1" else "0") + it.first })
+    val items: List<Pair<String, Boolean>> get() = steps.map { it.text to it.done }
+    /** New (text, ticked) pairs; each step keeps the day it had (found by its text) unless [days] says otherwise. */
+    fun withItems(l: List<Pair<String, Boolean>>, days: Map<String, Long> = steps.associate { it.text to it.day }) = copy(checks = l.filter { it.first.isNotBlank() }
+        .joinToString("\n") { (if (it.second) "1" else "0") + (days[it.first]?.takeIf { d -> d > 0 }?.let { d -> "{$d}" } ?: "") + it.first })
     /** The last day a trip takes (a one-day thing ends on its day). */
     val lastDay get() = if (trip && until > day) until else day
 }
+
+/** One step of a task's checklist; [day] its own day, 0 none (#10). */
+data class Step(val text: String, val done: Boolean, val day: Long = 0)
+
+private val STEP_DAY = Regex("^\\{(\\d+)\\}")
 
 @Dao
 interface Desk {

@@ -116,6 +116,31 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
 
     fun on(day: Long) = open.filter { !it.inbox && (it.day == day || (it.trip && day in it.day..it.lastDay)) }
     fun deadlinesOn(day: Long) = open.filter { it.deadline == day }
+    /** Steps of open tasks set for [day] and not ticked yet (#10): «подписать» from «Экспертиза». */
+    fun stepsOn(day: Long): List<Pair<Task, app.deskling.data.Step>> = open.flatMap { t -> t.steps.filter { !it.done && it.day == day }.map { t to it } }
+    /**
+     * Tasks the same day whose hours overlap [t]'s (#8): each takes its «how long», an hour when not said.
+     * A task with no hour clashes with nothing.
+     */
+    fun clashes(t: Task): List<Task> {
+        if (t.day <= 0 || t.time < 0) return emptyList()
+        val a = t.time; val a2 = a + span(t)
+        return open.filter { o -> o.id != t.id && o.time >= 0 && !o.inbox && (o.day == t.day || (o.trip && t.day in o.day..o.lastDay)) && o.time < a2 && a < o.time + span(o) }
+            .sortedBy { it.time }
+    }
+    /** The first hour from [t]'s on (in quarters) when it fits without a clash, or -1 past the evening. */
+    fun freeFrom(t: Task): Int {
+        var x = t.time
+        while (x + span(t) <= 23 * 60) {
+            val c = clashes(t.copy(time = x))
+            if (c.isEmpty()) return x
+            x = (c.maxOf { it.time + span(it) } + 14) / 15 * 15
+        }
+        return -1
+    }
+    private fun span(t: Task) = if (t.estimate > 0) t.estimate else 60
+    /** Today's steps and the ones left from earlier days, oldest first. */
+    val stepsDue: List<Pair<Task, app.deskling.data.Step>> get() = open.flatMap { t -> t.steps.filter { !it.done && it.day in 1..today }.map { t to it } }.sortedBy { it.second.day }
     fun folderOf(t: Task) = folderById[t.folderId]
     fun inFolder(f: Folder) = tasks.filter { it.folderId == f.id && !it.dropped }
 
