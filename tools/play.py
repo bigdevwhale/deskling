@@ -36,7 +36,7 @@ RED = (0xB5, 0x41, 0x3A)
 WOOD = (0x6B, 0x44, 0x26)
 ICON_BG = (0x2D, 0x43, 0x63)
 
-NAME = {"en": "Deskling", "ru": "Контора"}
+NAME = {"en": "Deskling", "ru": "Deskling"}
 LINES = {
     "en": ("Work tasks and time tracking", "with a small office of pet clerks"),
     "ru": ("Рабочие дела и учёт времени", "с маленькой конторой зверьков"),
