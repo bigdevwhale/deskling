@@ -1,0 +1,1 @@
+First release on Google Play. The month view is a real calendar, repeats can be anything (every N days, the 2nd Wednesday, the last working day), a checklist's steps can be spread over the days till the due date, and the secretary warns when two things fall on one hour.
