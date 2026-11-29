@@ -3,7 +3,7 @@
 <h1 align="center">Deskling</h1>
 
 <p align="center">«Контора»: рабочие дела и учёт времени вместе со зверьками-сотрудниками.<br>
-<a href="https://bigdevwhale.github.io/stillcraft/apps/deskling/">Сайт</a> · <a href="https://github.com/bigdevwhale/deskling/releases/latest/download/Deskling.apk">Скачать APK</a> · <a href="README.md">English</a></p>
+<a href="https://bigdevwhale.github.io/stillcraft/apps/deskling/">Сайт</a> · <a href="https://play.google.com/store/apps/details?id=app.deskling">Google Play</a> · <a href="https://github.com/bigdevwhale/deskling/releases/latest/download/Deskling.apk">Скачать APK</a> · <a href="README.md">English</a></p>
 
 Список рабочих дел, который ведут маленькие сотрудники конторы. Секретарь в круглых очках записывает дела с твоих слов: «позвонить заказчику в пятницу в 15:00», «отчёт к 15-му», «заключение – напомнить в марте». У каждой папки, будь то клиент или проект, свой сотрудник. Он работает, пока ты засекаешь время, и растёт с каждым сделанным делом.
 

@@ -3,7 +3,7 @@
 <h1 align="center">Deskling</h1>
 
 <p align="center">Work tasks and time tracking, with a small office of pet clerks.<br>
-<a href="https://bigdevwhale.github.io/stillcraft/apps/deskling/">Website</a> · <a href="https://github.com/bigdevwhale/deskling/releases/latest/download/Deskling.apk">Download APK</a> · <a href="README.ru.md">Русский</a></p>
+<a href="https://bigdevwhale.github.io/stillcraft/apps/deskling/">Website</a> · <a href="https://play.google.com/store/apps/details?id=app.deskling">Google Play</a> · <a href="https://github.com/bigdevwhale/deskling/releases/latest/download/Deskling.apk">Download APK</a> · <a href="README.ru.md">Русский</a></p>
 
 A to-do list for work, kept by little office creatures. The Secretary in round glasses writes down what you tell her – «call the client on Friday at 3pm», «report by the 15th», «the appraisal – remind me in March». Every folder, a client or a project, gets its own clerk: it works while you time your work and grows with every task done.
 
