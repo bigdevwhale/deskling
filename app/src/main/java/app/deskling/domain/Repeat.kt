@@ -18,10 +18,19 @@ import java.time.temporal.TemporalAdjusters
 object Repeat {
     private val monFri = setOf(1, 2, 3, 4, 5)
 
-    fun next(code: String, from: Long, workdays: Set<Int> = monFri): Long? {
+    /** The usual week as a test of a day; none chosen counts as Monday to Friday. */
+    fun weekly(workdays: Set<Int>): (Long) -> Boolean { val wds = workdays.ifEmpty { monFri }; return { LocalDate.ofEpochDay(it).dayOfWeek.value in wds } }
+
+    fun next(code: String, from: Long, workdays: Set<Int> = monFri): Long? = next(code, from, weekly(workdays))
+    fun firstFrom(code: String, day: Long, workdays: Set<Int> = monFri): Long = firstFrom(code, day, weekly(workdays))
+    fun days(code: String, day: Long, from: Long, to: Long, workdays: Set<Int> = monFri, limit: Int = 400): List<Long> = days(code, day, from, to, weekly(workdays), limit)
+
+    /** [works] tells a working day by its date (#15: the usual week plus the dates marked by hand). */
+    fun next(code: String, from: Long, works: (Long) -> Boolean): Long? {
         val d = LocalDate.ofEpochDay(from)
-        val wds = workdays.ifEmpty { monFri }
-        fun workday(x: LocalDate) = x.dayOfWeek.value in wds
+        // nothing worked for a year (every date marked off) – the usual Monday to Friday rather than no answer
+        val anyWork by lazy { (1..366L).any { works(from + it) } }
+        fun workday(x: LocalDate) = if (anyWork) works(x.toEpochDay()) else x.dayOfWeek.value in monFri
         val p = code.split(':')
         return when (p[0]) {
             "" -> null
@@ -74,7 +83,7 @@ object Repeat {
                 val first = (p.getOrNull(1)?.toIntOrNull() ?: 1) > 0
                 var m = YearMonth.from(d)
                 repeat(14) {
-                    val x = workdayIn(m, first, wds)
+                    val x = workdayIn(m, first, ::workday)
                     if (x.toEpochDay() > from) return x.toEpochDay()
                     m = m.plusMonths(1)
                 }
@@ -85,19 +94,19 @@ object Repeat {
     }
 
     /** The first day the rule falls on, from [day] on (the day itself if it fits): where a new repeating task starts. */
-    fun firstFrom(code: String, day: Long, workdays: Set<Int> = monFri): Long = when (code.substringBefore(':')) {
-        "wk", "md", "mn", "mw", "wd" -> next(code, day - 1, workdays) ?: day
+    fun firstFrom(code: String, day: Long, works: (Long) -> Boolean): Long = when (code.substringBefore(':')) {
+        "wk", "md", "mn", "mw", "wd" -> next(code, day - 1, works) ?: day
         else -> day
     }
 
     /** The days the task falls on between [from] and [to] (inclusive), starting at its own [day]: the calendar's future copies. */
-    fun days(code: String, day: Long, from: Long, to: Long, workdays: Set<Int> = monFri, limit: Int = 400): List<Long> {
+    fun days(code: String, day: Long, from: Long, to: Long, works: (Long) -> Boolean, limit: Int = 400): List<Long> {
         if (code.isEmpty() || day <= 0) return emptyList()
         val out = ArrayList<Long>()
         var x = day; var n = 0
         while (x <= to && n++ < limit) {
             if (x >= from) out += x
-            x = next(code, x, workdays) ?: break
+            x = next(code, x, works) ?: break
         }
         return out
     }
@@ -110,10 +119,11 @@ object Repeat {
         return x.takeIf { YearMonth.from(it) == m }
     }
 
-    private fun workdayIn(m: YearMonth, first: Boolean, wds: Set<Int>): LocalDate {
+    private fun workdayIn(m: YearMonth, first: Boolean, workday: (LocalDate) -> Boolean): LocalDate {
         var x = if (first) m.atDay(1) else m.atEndOfMonth()
-        while (x.dayOfWeek.value !in wds) x = if (first) x.plusDays(1) else x.minusDays(1)
-        return x
+        // a month with no working day at all (a long holiday) – its first or last day
+        repeat(m.lengthOfMonth()) { if (workday(x)) return x; x = if (first) x.plusDays(1) else x.minusDays(1) }
+        return if (first) m.atDay(1) else m.atEndOfMonth()
     }
 
     private val dayRu = listOf("пн", "вт", "ср", "чт", "пт", "сб", "вс")

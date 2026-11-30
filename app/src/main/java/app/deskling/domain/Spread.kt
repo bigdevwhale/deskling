@@ -9,11 +9,13 @@ import java.time.LocalDate
  * steps than days some days get two.
  */
 object Spread {
-    fun days(n: Int, from: Long, to: Long, workdays: Set<Int>): List<Long> {
+    fun days(n: Int, from: Long, to: Long, workdays: Set<Int>): List<Long> = days(n, from, to) { LocalDate.ofEpochDay(it).dayOfWeek.value in workdays }
+
+    fun days(n: Int, from: Long, to: Long, works: (Long) -> Boolean): List<Long> {
         if (n <= 0) return emptyList()
         val end = maxOf(from, to)
         val all = (from..end).toList()
-        val work = all.filter { LocalDate.ofEpochDay(it).dayOfWeek.value in workdays }.ifEmpty { all }
+        val work = all.filter(works).ifEmpty { all }
         if (n == 1) return listOf(work.last())
         return (0 until n).map { i -> work[Math.round(i * (work.size - 1).toDouble() / (n - 1)).toInt()] }
     }

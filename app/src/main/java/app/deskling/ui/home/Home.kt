@@ -117,9 +117,14 @@ private fun word(b: Book, nav: Nav): Word? {
     val sec = post("secretary")
     val sh = b.sheet(b.today)
     val back = b.open.filter { b.returned(it) }
+    val morning = b.workday(b.today) && b.nowMin < b.r.open
     return when {
-        b.night && post("watchman").hatched -> Word(post("watchman"), tr("Контора закрыта. Дела подождут до утра.", "The office is closed. The work can wait till morning.")) { nav.tab = 1; nav.view = 4 }
-        b.night -> Word(sec, tr("Рабочий день окончен. До завтра!", "The working day is over. See you tomorrow!")) { nav.tab = 1; nav.view = 4 }
+        // before days off – «до понедельника», not «до утра» (#11); early on a working morning it is still «до утра»
+        b.night && post("watchman").hatched -> Word(post("watchman"), if (morning || !b.restAhead) tr("Контора закрыта. Дела подождут до утра.", "The office is closed. The work can wait till morning.")
+            else tr("Контора закрыта. Дела подождут ${b.tillNext}.", "The office is closed. The work can wait ${b.tillNext}.")) { nav.tab = 1; nav.view = 4 }
+        b.night -> Word(sec, if (morning) tr("Ещё рано. Контора скоро откроется.", "It's early. The office opens soon.")
+            else if (b.restAhead) tr("Рабочий день окончен. Хороших выходных – ${b.tillNext}!", "The working day is over. Have a good rest – see you ${b.tillNext.removePrefix("till ")}!")
+            else tr("Рабочий день окончен. До завтра!", "The working day is over. See you tomorrow!")) { nav.tab = 1; nav.view = 4 }
         back.isNotEmpty() && post("archivist").hatched -> Word(post("archivist"), tr("Вернул отложенное: «${back[0].title}»", "Brought back from the shelf: «${back[0].title}»")) { nav.push(Screen.TaskEdit(back[0].id)) }
         b.inbox.isNotEmpty() && b.briefDue -> Word(sec, tr("Доброе утро! Во входящих ${b.inbox.size}. Летучка?", "Good morning! ${b.inbox.size} in the inbox. Briefing?")) { nav.push(Screen.Briefing) }
         b.briefDue -> Word(sec, tr("Доброе утро! Начнём с летучки?", "Good morning! Start with the briefing?")) { nav.push(Screen.Briefing) }

@@ -32,6 +32,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import app.deskling.container
 import app.deskling.data.Task
 import app.deskling.domain.Book
 import app.deskling.domain.Repeat
@@ -90,7 +92,15 @@ fun Calendar(b: Book, nav: Nav) {
             }
         }
         // the chosen day
-        Text(dayTitle(b, day), style = T.h3, modifier = Modifier.padding(start = 8.dp, top = 14.dp, bottom = 6.dp))
+        val c = LocalContext.current.container
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(dayTitle(b, day), style = T.h3, modifier = Modifier.weight(1f))
+            // a shift or a day off just this once (#15)
+            val w = b.workday(day)
+            Text(if (w) tr("сделать выходным", "make it a day off") else tr("сделать рабочим", "make it a workday"),
+                style = T.smallB.copy(color = C.acc), modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                    .tap { c.write { settings.update { s -> s.copy(routine = s.routine.mark(day, !w)) } } }.padding(6.dp))
+        }
         val list = entriesFor(b, day, day)[day].orEmpty()
         Column(Modifier.padding(horizontal = 8.dp)) {
             list.filter { it.kind == Kind.TASK || it.kind == Kind.DONE || it.kind == Kind.DUE }.map { it.task }.distinctBy { it.id }
@@ -154,7 +164,7 @@ private fun entriesFor(b: Book, from: Long, to: Long): Map<Long, List<Entry>> {
         if (t.day > 0) {
             if (t.trip) for (d in t.day..t.lastDay) add(d, Entry(t, t.title, Kind.TASK)) else add(t.day, Entry(t, t.title, Kind.TASK))
             // the copies to come of a repeating task (from tomorrow on, never in the past)
-            if (t.repeat.isNotEmpty()) Repeat.days(t.repeat, t.day, maxOf(from, b.today + 1), to, b.r.workdays).filter { it != t.day }
+            if (t.repeat.isNotEmpty()) Repeat.days(t.repeat, t.day, maxOf(from, b.today + 1), to, b.r::works).filter { it != t.day }
                 .forEach { add(it, Entry(t, t.title, Kind.REPEAT)) }
         }
         if (t.deadline > 0 && t.deadline != t.day) add(t.deadline, Entry(t, t.title, Kind.DUE))

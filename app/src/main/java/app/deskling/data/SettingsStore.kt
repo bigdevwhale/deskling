@@ -35,18 +35,30 @@ data class Routine(
     val calendar: Boolean = false, // also take the phone calendar's events out
     val guess: Int = 30,         // what a task without an estimate is taken to need
     val set: Boolean = false,    // the user has looked at it at least once
+    val on: Set<Long> = emptySet(),  // dates worked outside the usual week (a shift, a Saturday) (#15)
+    val off: Set<Long> = emptySet(), // usual workdays not worked (a day off, a holiday) (#15)
 ) {
+    /** Whether [day] (epoch day) is worked: the usual week, then the dates marked by hand. */
+    fun works(day: Long): Boolean = day in on || (day !in off && java.time.LocalDate.ofEpochDay(day).dayOfWeek.value in workdays)
+    /** [day] marked worked or not; a mark that only repeats the usual week is dropped, and old ones are let go. */
+    fun mark(day: Long, work: Boolean): Routine {
+        val usual = java.time.LocalDate.ofEpochDay(day).dayOfWeek.value in workdays
+        val keep = { d: Long -> d >= day - 400 }
+        return copy(on = (if (work && !usual) on + day else on - day).filter(keep).toSet(), off = (if (!work && usual) off + day else off - day).filter(keep).toSet())
+    }
+
     fun json(): JSONObject = JSONObject().put("wake", wake).put("sleep", sleep).put("meals", meals).put("road", road).put("rest", rest).put("chores", chores)
         .put("workdays", JSONArray(workdays.toList())).put("open", open).put("close", close).put("blocks", JSONArray(blocks.map { it.json() }))
-        .put("calendar", calendar).put("guess", guess).put("set", set)
+        .put("calendar", calendar).put("guess", guess).put("set", set).put("on", JSONArray(on.toList())).put("off", JSONArray(off.toList()))
     companion object {
+        private fun days(a: JSONArray?): Set<Long> = a?.let { (0 until it.length()).map { i -> it.getLong(i) }.toSet() } ?: emptySet()
         fun of(j: JSONObject?): Routine {
             if (j == null) return Routine()
             val d = Routine()
             return Routine(j.optInt("wake", d.wake), j.optInt("sleep", d.sleep), j.optInt("meals", d.meals), j.optInt("road", d.road), j.optInt("rest", d.rest),
                 j.optInt("chores", d.chores), j.optJSONArray("workdays")?.let { a -> (0 until a.length()).map { a.getInt(it) }.toSet() } ?: d.workdays,
                 j.optInt("open", d.open), j.optInt("close", d.close), j.optJSONArray("blocks")?.let { a -> (0 until a.length()).map { Block.of(a.getJSONObject(it)) } } ?: emptyList(),
-                j.optBoolean("calendar"), j.optInt("guess", d.guess), j.optBoolean("set"))
+                j.optBoolean("calendar"), j.optInt("guess", d.guess), j.optBoolean("set"), days(j.optJSONArray("on")), days(j.optJSONArray("off")))
         }
     }
 }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -15,6 +16,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import app.deskling.domain.Book
 import app.deskling.domain.dayShort
 import app.deskling.domain.hm
+import app.deskling.domain.monthName
 import app.deskling.domain.monthShort
 import app.deskling.domain.tr
 import app.deskling.ui.art.Pic
@@ -41,6 +47,7 @@ import app.deskling.ui.components.tap
 import app.deskling.ui.theme.C
 import app.deskling.ui.theme.T
 import java.time.LocalDate
+import java.time.YearMonth
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -59,6 +66,64 @@ fun Pill(text: String, on: Boolean, color: Color = C.acc, icon: String? = null, 
         if (icon != null) { Pic(icon, 20.dp); Box(Modifier.width(5.dp)) }
         if (on && icon == null) { Icon(Icons.CHECK, color, 14.dp); Box(Modifier.width(4.dp)) }
         Text(text, style = T.small.copy(color = if (on) color else accentInk(color), fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold), maxLines = 1)
+    }
+}
+
+/**
+ * The seven days of the week in one row that always fits (#16): equal tags across the width, so Sunday is never
+ * cut off on a narrow phone or with large fonts. [on] holds ISO weekdays 1..7.
+ */
+@Composable
+fun Weekdays(on: Set<Int>, modifier: Modifier = Modifier, onToggle: (Int) -> Unit) {
+    val shadow = C.shadow
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        (1..7).forEach { d ->
+            val sel = d in on
+            Box(Modifier.weight(1f).height(36.dp).drawBehind { drawRoundRect(shadow, Offset(0f, 1.5.dp.toPx()), size, CornerRadius(10.dp.toPx())) }
+                .clip(RoundedCornerShape(10.dp)).background(if (sel) lerpTint(C.acc) else C.card)
+                .border(if (sel) 1.5.dp else 0.dp, if (sel) C.acc else Color.Transparent, RoundedCornerShape(10.dp))
+                .tap { onToggle(d) }, contentAlignment = Alignment.Center) {
+                Text(dayShort(d - 1), style = T.small.copy(color = if (sel) C.acc else if (d >= 6) C.mute else C.ink, fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold),
+                    maxLines = 1, overflow = TextOverflow.Clip)
+            }
+        }
+    }
+}
+
+/**
+ * A month of working days by date (#15), for shifts and a week that isn't always the same: a tap turns a date into
+ * a working day or a day off. Dates changed from the usual week get a dot. [works] tells a day as it is now.
+ */
+@Composable
+fun WorkMonth(today: Long, works: (Long) -> Boolean, usual: (Long) -> Boolean, onToggle: (Long) -> Unit) {
+    var month by remember { mutableStateOf(YearMonth.from(LocalDate.ofEpochDay(today))) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(36.dp).clip(CircleShape).tap { month = month.minusMonths(1) }, contentAlignment = Alignment.Center) { Icon(Icons.BACK, C.ink, 16.dp) }
+        Text(monthName(month.monthValue).replaceFirstChar { it.uppercase() } + if (month.year != LocalDate.ofEpochDay(today).year) " ${month.year}" else "",
+            style = T.bodyB, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+        Box(Modifier.size(36.dp).clip(CircleShape).tap { month = month.plusMonths(1) }, contentAlignment = Alignment.Center) { Icon(Icons.NEXT, C.ink, 16.dp) }
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp)) {
+        (0..6).forEach { i -> Text(dayShort(i), style = T.tiny.copy(color = C.mute), modifier = Modifier.weight(1f), textAlign = TextAlign.Center) }
+    }
+    val lead = month.atDay(1).dayOfWeek.value - 1
+    val rows = (lead + month.lengthOfMonth() + 6) / 7
+    for (r in 0 until rows) Row(Modifier.fillMaxWidth()) {
+        for (k in 0..6) {
+            val n = r * 7 + k - lead + 1
+            Box(Modifier.weight(1f).height(40.dp).padding(2.dp), contentAlignment = Alignment.Center) {
+                if (n in 1..month.lengthOfMonth()) {
+                    val d = month.atDay(n).toEpochDay()
+                    val w = works(d)
+                    Box(Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(8.dp)).background(if (w) lerpTint(C.acc) else C.card2.copy(alpha = .5f))
+                        .then(if (d == today) Modifier.border(1.5.dp, C.acc, RoundedCornerShape(8.dp)) else Modifier)
+                        .tap { onToggle(d) }, contentAlignment = Alignment.Center) {
+                        Text("$n", style = T.small.copy(color = if (w) C.acc else C.mute, fontWeight = if (w) FontWeight.Bold else FontWeight.Normal))
+                        if (w != usual(d)) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(5.dp).clip(CircleShape).background(C.gold))
+                    }
+                }
+            }
+        }
     }
 }
 

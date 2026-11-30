@@ -155,7 +155,27 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
     }
 
     // ---------- the Табель ----------
-    fun workday(day: Long) = LocalDate.ofEpochDay(day).dayOfWeek.value in r.workdays
+    fun workday(day: Long) = r.works(day)
+    /** The next working day after [day] (#11); none in the month ahead – simply the day after. */
+    fun nextWorkday(day: Long = today): Long = (1..31L).map { day + it }.firstOrNull { workday(it) } ?: (day + 1)
+    /** After today the work goes on: «завтра», «понедельник», «5 янв» – in the form the words below need. */
+    private fun after(gen: Boolean): String {
+        val n = nextWorkday()
+        return when {
+            n == today + 1 -> tr("завтра", "tomorrow")
+            n - today <= 7 -> (LocalDate.ofEpochDay(n).dayOfWeek.value - 1).let { i ->
+                tr((if (gen) listOf("понедельника", "вторника", "среды", "четверга", "пятницы", "субботы", "воскресенья")
+                    else listOf("понедельник", "вторник", "среду", "четверг", "пятницу", "субботу", "воскресенье"))[i],
+                    listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")[i]) }
+            else -> fmtDayShort(n)
+        }
+    }
+    /** «до завтра», «до понедельника», «до 5 янв» (English: «till tomorrow», «till Monday»). */
+    val tillNext: String get() = tr("до ", "till ") + after(true)
+    /** «на завтра», «на понедельник» (English: «for tomorrow», «for Monday»). */
+    val forNext: String get() = tr("на ", "for ") + after(false)
+    /** Days off (a weekend, a holiday) lie between today and the next working day. */
+    val restAhead: Boolean get() = nextWorkday() > today + 1
     fun est(t: Task) = if (t.estimate > 0) t.estimate else r.guess
     fun sheet(day: Long): Sheet {
         val awake = ((r.sleep - r.wake + 1440) % 1440).let { if (it == 0) 1440 else it }

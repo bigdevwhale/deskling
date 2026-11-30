@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import app.deskling.container
 import app.deskling.data.Routine
 import app.deskling.domain.Say
-import app.deskling.domain.dayShort
 import app.deskling.domain.hm
 import app.deskling.domain.tr
 import app.deskling.ui.art.Creature
@@ -46,7 +45,6 @@ import app.deskling.ui.components.Icon
 import app.deskling.ui.components.Icons
 import app.deskling.ui.components.Segments
 import app.deskling.ui.components.tap
-import app.deskling.ui.tasks.Pill
 import app.deskling.ui.theme.C
 import app.deskling.ui.theme.T
 
@@ -97,9 +95,7 @@ fun Onboarding() {
                 Stepper(tr("Конец работы", "Work ends"), hm(r.close), { r = r.copy(close = (r.close - 30).coerceAtLeast(r.open + 60)) }) { r = r.copy(close = (r.close + 30).coerceAtMost(23 * 60 + 30)) }
                 Stepper(tr("Дорога в день", "Commute a day"), app.deskling.domain.minsShort(r.road), { r = r.copy(road = (r.road - 15).coerceAtLeast(0)) }) { r = r.copy(road = r.road + 15) }
                 Text(tr("РАБОЧИЕ ДНИ", "WORKDAYS"), style = T.sec, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    (1..7).forEach { d -> Pill(dayShort(d - 1), d in r.workdays) { r = r.copy(workdays = if (d in r.workdays) r.workdays - d else r.workdays + d) } }
-                }
+                app.deskling.ui.tasks.Weekdays(r.workdays) { d -> r = r.copy(workdays = if (d in r.workdays) r.workdays - d else r.workdays + d) }
                 Text(tr("Еду, отдых и домашние дела можно уточнить потом в настройках Табеля.", "Meals, rest and housework can be fine-tuned later in the timesheet settings."), style = T.tiny, modifier = Modifier.padding(top = 10.dp))
                 Spacer(Modifier.height(18.dp))
                 Btn(tr("Дальше", "Next"), Modifier.fillMaxWidth()) { step = 2 }

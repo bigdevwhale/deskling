@@ -105,8 +105,8 @@ fun ColumnScope.RepeatSheet(b: Book, current: String, from: Long, onPick: (Strin
         1 -> days.sorted().joinToString(",").let { if (weeks > 1) "wk:$weeks:$it" else "wk:$it" }
         else -> when (monthKind) { 0 -> "md:$date"; 1 -> "mn:$nth:$dow"; else -> "mw:$edge" }
     }
-    val first = Repeat.firstFrom(code, maxOf(from, b.today), b.r.workdays)
-    val soon = Repeat.days(code, first, first, first + 800, b.r.workdays, limit = 4)
+    val first = Repeat.firstFrom(code, maxOf(from, b.today), b.r::works)
+    val soon = Repeat.days(code, first, first, first + 800, b.r::works, limit = 4)
     Text(Repeat.name(code).replaceFirstChar { it.uppercase() } + if (soon.isNotEmpty()) tr(": ", ": ") + soon.joinToString(", ") { fmtDayShort(it) } + "…" else "",
         style = T.small.copy(color = C.ink), modifier = Modifier.padding(top = 10.dp))
     Spacer(Modifier.height(10.dp))

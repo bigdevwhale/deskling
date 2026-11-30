@@ -494,7 +494,7 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                             .border(3.dp, C.stamp, RoundedCornerShape(6.dp)).padding(3.dp).border(1.dp, C.stamp, RoundedCornerShape(4.dp)).padding(horizontal = 14.dp, vertical = 4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(tr("ИСПОЛНЕНО", "DONE"), style = T.h2.copy(color = C.stamp, letterSpacing = androidx.compose.ui.unit.TextUnit(3f, androidx.compose.ui.unit.TextUnitType.Sp)))
-                            Text(fmtDayShort(if (t.doneDay > 0) t.doneDay else b.today), style = T.smallB.copy(color = C.stamp))
+                            Text(fmtDayShort(old?.doneDay?.takeIf { it > 0 } ?: b.today), style = T.smallB.copy(color = C.stamp))
                         }
                     }
                 }
@@ -537,9 +537,29 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                 }
             } else Ghost(tr("Вернуть в работу", "Reopen"), Modifier.fillMaxWidth()) { c.write { reopen(t) }; nav.pop() }
         }
+        // forgot to tick it the day it was done (#12): stamp it with that day
+        if (old != null && (!old.open || dayOf(old.created) < b.today)) Text(
+            if (old.open) tr("Сделано раньше? Отметить другим днём…", "Done earlier? Stamp it with another day…")
+            else tr("Исполнено ${doneLabel(b, old.doneDay)} · другой день…", "Done ${doneLabel(b, old.doneDay)} · another day…"),
+            style = T.smallB.copy(color = C.mute), textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 4.dp).clip(RoundedCornerShape(10.dp)).tap { sheet = "doneday" }.padding(vertical = 12.dp))
     }
 
     when (sheet) {
+        "doneday" -> if (old != null) Sheet({ sheet = null }) {
+            Text(tr("Когда сделано?", "When was it done?"), style = T.title)
+            Text(tr("Дело попадёт в отчёт того дня, а не сегодняшнего.", "It goes into that day's record, not today's."), style = T.small)
+            val first = maxOf(minOf(dayOf(old.created), if (old.doneDay > 0) old.doneDay else b.today), b.today - 13)
+            FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                (b.today downTo first).forEach { d ->
+                    Pill(doneLabel(b, d), !old.open && old.doneDay == d) {
+                        sheet = null
+                        if (old.open) { val r = result(); c.write { saveTask(r); complete(r, d); say(tr("Исполнено ${doneLabel(b, d)}: ", "Done ${doneLabel(b, d)}: ") + r.title) }; nav.pop() }
+                        else c.write { doneOn(old, d) }
+                    }
+                }
+            }
+        }
         "when" -> Sheet({ sheet = null }) { WhenSheet(b, t, mode, onChange = { t = it }, onDelegate = { sheet = "wait" }) { sheet = null } }
         "tags" -> Sheet({ sheet = null }) {
             TagsSheet(b, t) { v -> t = t.copy(tags = v); picked = v }
@@ -619,9 +639,9 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                 val dated = t.day > 0 || t.deadline > 0
                 t = when {
                     r.isEmpty() -> t.copy(repeat = r)
-                    !dated -> t.copy(repeat = r, day = app.deskling.domain.Repeat.firstFrom(r, b.today, b.r.workdays), inbox = false, shelf = 0, someday = false)
+                    !dated -> t.copy(repeat = r, day = app.deskling.domain.Repeat.firstFrom(r, b.today, b.r::works), inbox = false, shelf = 0, someday = false)
                     // a rule tied to dates moves the day onto it («15-го», «по пн и ср», «в последний рабочий день»)
-                    t.day > 0 -> t.copy(repeat = r, day = app.deskling.domain.Repeat.firstFrom(r, t.day, b.r.workdays))
+                    t.day > 0 -> t.copy(repeat = r, day = app.deskling.domain.Repeat.firstFrom(r, t.day, b.r::works))
                     else -> t.copy(repeat = r)
                 }
                 sheet = null
@@ -672,7 +692,7 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                 if (t.deadline > 0) Ghost(tr("Разложить по дням до срока (${fmtDayShort(t.deadline)})", "Spread over the days till ${fmtDayShort(t.deadline)}"), Modifier.fillMaxWidth().padding(top = 8.dp), small = true) {
                     val from = if (t.day in b.today..t.deadline) t.day else b.today
                     val open = items.filter { !it.second }.map { it.first }
-                    app.deskling.domain.Spread.days(open.size, from, t.deadline, b.r.workdays).forEachIndexed { k, d -> stepDays[open[k]] = d }
+                    app.deskling.domain.Spread.days(open.size, from, t.deadline, b.r::works).forEachIndexed { k, d -> stepDays[open[k]] = d }
                     c.say(tr("Шаги разложены по дням – каждый появится в «Сегодня» в свой день", "Steps spread over the days – each shows in «Today» on its day"))
                 }
                 else Text(tr("Задайте срок в «Когда» – и шаги можно будет разложить по дням до него.", "Set a due date in «When» to spread the steps over the days up to it."),
@@ -708,6 +728,12 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
         Btn(tr("В корзину", "To the basket"), Modifier.fillMaxWidth()) { del = false; c.write { drop(old) }; nav.pop() }
         Ghost(tr("Удалить совсем", "Delete for good"), Modifier.fillMaxWidth().padding(top = 8.dp), color = C.bad) { del = false; c.write { deleteTask(old) }; nav.pop() }
     }
+}
+
+/** The day a task was done: «сегодня», «вчера», «пт 27 ноя». */
+private fun doneLabel(b: Book, d: Long): String = when (d - b.today) {
+    0L -> tr("сегодня", "today"); -1L -> tr("вчера", "yesterday")
+    else -> dayShort(java.time.LocalDate.ofEpochDay(d).dayOfWeek.value - 1) + " " + fmtDayShort(d)
 }
 
 /** A step's day, short: «сегодня», «завтра», «пн 30.11». */

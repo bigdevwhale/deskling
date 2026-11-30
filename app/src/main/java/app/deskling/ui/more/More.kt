@@ -5,7 +5,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -67,7 +65,6 @@ import app.deskling.ui.components.Popup
 import app.deskling.ui.components.Segments
 import app.deskling.ui.components.card
 import app.deskling.ui.components.tap
-import app.deskling.ui.tasks.Pill
 import app.deskling.ui.theme.C
 import app.deskling.ui.theme.T
 import kotlinx.coroutines.Dispatchers
@@ -228,6 +225,7 @@ fun RoutinePage(b: Book, nav: Nav) {
     val ctx = LocalContext.current
     var r by remember { mutableStateOf(b.r) }
     var block by remember { mutableStateOf(false) }
+    var dates by remember { mutableStateOf(false) }
     fun put(n: Routine) { r = n; c.write { settings.update { it.copy(routine = n.copy(set = true)) } } }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> put(r.copy(calendar = ok)); if (!ok) c.say(tr("Без доступа календарь не прочитать", "Without access the calendar can't be read")) }
     Page(tr("Мой день", "My day"), { nav.pop() }) {
@@ -245,8 +243,17 @@ fun RoutinePage(b: Book, nav: Nav) {
         Steps(tr("Домашние дела", "Housework"), mins(r.chores), { put(r.copy(chores = (r.chores - 15).coerceAtLeast(0))) }) { put(r.copy(chores = r.chores + 15)) }
         Steps(tr("Дело без указанного времени", "A task with no time set"), minsShort(r.guess), { put(r.copy(guess = (r.guess - 15).coerceAtLeast(15))) }) { put(r.copy(guess = r.guess + 15)) }
         Text(SectionTitle(tr("Рабочие дни", "Workdays")), style = T.sec, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            (1..7).forEach { d -> Pill(dayShort(d - 1), d in r.workdays) { put(r.copy(workdays = if (d in r.workdays) r.workdays - d else r.workdays + d)) } }
+        app.deskling.ui.tasks.Weekdays(r.workdays) { d -> put(r.copy(workdays = if (d in r.workdays) r.workdays - d else r.workdays + d)) }
+        // a week that isn't always the same (#15): shifts, a working Saturday, a day off – by date
+        val marked = (r.on + r.off).count { it >= b.today }
+        Text((if (dates) tr("Свернуть ▴", "Less ▴") else tr("График по датам: смены, отгулы", "By date: shifts, days off") + (if (marked > 0) " · $marked" else "") + " ▾"),
+            style = T.smallB.copy(color = C.acc), modifier = Modifier.padding(top = 4.dp).tap { dates = !dates }.padding(vertical = 8.dp))
+        if (dates) {
+            Text(tr("Нажмите на дату, чтобы сделать её рабочей или выходной. Повторы «по рабочим дням», шаги дел и Сторож будут считаться с ней.",
+                "Tap a date to make it a working day or a day off. «On working days» repeats, task steps and the Watchman go by it."), style = T.tiny, modifier = Modifier.padding(bottom = 6.dp))
+            app.deskling.ui.tasks.WorkMonth(b.today, r::works, { d -> java.time.LocalDate.ofEpochDay(d).dayOfWeek.value in r.workdays }) { d -> put(r.mark(d, !r.works(d))) }
+            if (r.on.isNotEmpty() || r.off.isNotEmpty()) Text(tr("Вернуть обычную неделю", "Back to the usual week"), style = T.smallB.copy(color = C.mute),
+                modifier = Modifier.padding(top = 4.dp).tap { put(r.copy(on = emptySet(), off = emptySet())) }.padding(vertical = 8.dp))
         }
         Steps(tr("Начало рабочего дня", "The working day starts"), hm(r.open), { put(r.copy(open = (r.open - 30).coerceAtLeast(5 * 60))) }) { put(r.copy(open = (r.open + 30).coerceAtMost(r.close - 60))) }
         Steps(tr("Конец рабочего дня", "The working day ends"), hm(r.close), { put(r.copy(close = (r.close - 30).coerceAtLeast(r.open + 60))) }) { put(r.copy(close = (r.close + 30).coerceAtMost(23 * 60 + 30))) }
@@ -281,9 +288,7 @@ fun RoutinePage(b: Book, nav: Nav) {
             Field(title, { title = it }, tr("Спортзал", "Gym"), Modifier.fillMaxWidth().padding(top = 10.dp), autoFocus = true)
             Steps(tr("С", "From"), hm(from), { from = (from - 30 + 1440) % 1440 }) { from = (from + 30) % 1440 }
             Steps(tr("До", "To"), hm(to), { to = (to - 30 + 1440) % 1440 }) { to = (to + 30) % 1440 }
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                (1..7).forEach { d -> Pill(dayShort(d - 1), d in days) { days = if (d in days) days - d else days + d } }
-            }
+            app.deskling.ui.tasks.Weekdays(days, Modifier.padding(top = 8.dp)) { d -> days = if (d in days) days - d else days + d }
             Spacer(Modifier.height(12.dp))
             Btn(tr("Добавить", "Add"), Modifier.fillMaxWidth(), enabled = title.isNotBlank() && days.isNotEmpty()) { block = false; put(r.copy(blocks = r.blocks + Block(title.trim(), from, to, days))) }
         }

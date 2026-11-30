@@ -6,6 +6,20 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.3.0] - 2026-11-30
+
+- **Working days by date (#15).** Shifts, a working Saturday, a day off: mark dates in «My day» → «By date», or on a day of the month calendar. Repeats, steps and the Watchman follow them.
+- **Done on another day (#12).** Forgot to tick it? «Done earlier?» on the task's card puts it into that day's record.
+- **The Watchman knows the weekend (#11):** on Friday the rest waits «till Monday», not «till tomorrow».
+- **Sunday fits (#16):** the row of weekdays no longer runs off a narrow screen.
+
+<!-- tg
+Рабочие дни можно задать по датам: смены, рабочая суббота, отгул – в «Мой день» или прямо в календаре месяца
+Забыли отметить дело вовремя? «Сделано раньше?» в карточке дела запишет его тем днём
+Сторож в пятницу прощается до понедельника, а не до завтра
+Воскресенье в рабочих днях больше не прячется за краем экрана
+-->
+
 ## [1.2.1] - 2026-11-29
 
 ### Fixed

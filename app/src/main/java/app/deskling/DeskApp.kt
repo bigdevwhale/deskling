@@ -113,25 +113,35 @@ class AppContainer(context: Context) {
         out
     }
 
-    /** Done: stamped, and a repeating task puts its next copy on the desk. */
-    suspend fun complete(t: Task) {
+    /** Done: stamped, and a repeating task puts its next copy on the desk. [day] – done on an earlier day, forgot to tick it then (#12). */
+    suspend fun complete(t: Task, day: Long? = null) {
         val now = nowMs()
         // done stops the stopwatch running on it
         if (dao.running()?.taskId == t.id) stopTimer()
-        saveTask(t.copy(done = now, doneDay = dayOf(now), stage = 2, inbox = false))
-        next(t, settings.now().routine.workdays)?.let { saveTask(it) }
+        val (at, d) = stampFor(day ?: dayOf(now))
+        saveTask(t.copy(done = at, doneDay = d, stage = 2, inbox = false))
+        next(t, settings.now().routine::works)?.let { saveTask(it) }
     }
     /** Ticks one step of a task's checklist (#10, from «Today»). */
     suspend fun tickStep(t: Task, text: String) = saveTask(t.withItems(t.items.map { if (it.first == text) it.first to true else it }))
+    /** A done task moved to the day it was really done (#12). */
+    suspend fun doneOn(t: Task, day: Long) { val (at, d) = stampFor(day); saveTask(t.copy(done = at, doneDay = d)) }
+    /** The stamp for a day: now for today, before closing time for a day gone by (so it counts as done in office hours). */
+    private suspend fun stampFor(day: Long): Pair<Long, Long> {
+        val now = nowMs()
+        if (day >= dayOf(now)) return now to dayOf(now)
+        val r = settings.now().routine
+        return at(day, (r.close - 30).coerceAtLeast(r.open)) to day
+    }
     suspend fun reopen(t: Task) = saveTask(t.copy(done = 0, doneDay = 0, stage = 1, dropped = false))
     suspend fun drop(t: Task) = saveTask(t.copy(dropped = true))
     suspend fun deleteTask(t: Task) = lock.withLock { dao.deleteTask(t.id); dao.untask(t.id); Alarms.cancel(app, t.id); Widgets.refresh(app) }
 
-    private fun next(t: Task, workdays: Set<Int>): Task? {
+    private fun next(t: Task, works: (Long) -> Boolean): Task? {
         if (t.repeat.isEmpty()) return null
         val base = if (t.day > 0) t.day else if (t.deadline > 0) t.deadline else clock()
         // any rule (#9): every N days/weeks/months, chosen weekdays, a date or the nth weekday of the month, its first/last working day
-        val n = Repeat.next(t.repeat, base, workdays) ?: return null
+        val n = Repeat.next(t.repeat, base, works) ?: return null
         val shift = n - base
         return t.copy(id = 0, done = 0, doneDay = 0, frog = 0, stage = 0, created = nowMs(), checks = t.withItems(t.items.map { it.first to false }, t.steps.associate { it.text to (if (it.day > 0) it.day + shift else 0) }).checks,
             day = if (t.day > 0) n else 0, deadline = if (t.deadline > 0) t.deadline + shift else 0, until = if (t.until > 0) t.until + shift else 0,

@@ -152,10 +152,14 @@ class Daily(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
             c.settings.update { it.copy(sent = it.sent + ("closing" to t)) }
             val left = b.todayList.size
             val doneN = b.doneToday.size
-            val text = if (doneN > 0) Say.g(tr("Сделано ${count(doneN, "дело", "дела", "дел", "", "")}. Остальное подождёт до завтра – контора закрывается.", "${doneN} done. The rest can wait till tomorrow – the office is closing."))
+            // before days off the Watchman says when work goes on – «до понедельника», not «до завтра» (#11)
+            val rest = b.restAhead
+            val text = if (doneN > 0) Say.g(tr("Сделано ${count(doneN, "дело", "дела", "дел", "", "")}. Остальное подождёт ${b.tillNext} – контора закрывается.", "${doneN} done. The rest can wait ${b.tillNext} – the office is closing.") +
+                    if (rest) tr(" Хороших выходных!", " Have a good rest!") else "")
+                else if (rest) tr("Контора закрывается. Хороших выходных – ${b.tillNext}!", "The office is closing. Have a good rest – see you ${b.tillNext.removePrefix("till ")}!")
                 else tr("Контора закрывается. Завтра будет новый день.", "The office is closing. Tomorrow is another day.")
             note(applicationContext, 2, "closing", tr("Конец рабочего дня", "End of the working day"), tr("Сторож", "Watchman"),
-                (s.names["watchman"] ?: tr("Ключник", "Keys")) + ": " + text, if (left > 0) text + tr(" На завтра осталось: $left.", " Left for tomorrow: $left.") else text)
+                (s.names["watchman"] ?: tr("Ключник", "Keys")) + ": " + text, if (left > 0) text + tr(" ${b.forNext.replaceFirstChar { it.uppercase() }} осталось: $left.", " Left ${b.forNext}: $left.") else text)
         }
         return Result.success()
     }
