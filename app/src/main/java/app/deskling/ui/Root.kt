@@ -63,6 +63,7 @@ import androidx.compose.foundation.layout.height
 import app.deskling.ui.theme.T
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 
@@ -128,8 +129,9 @@ fun Root(s: Settings) {
     }
     val b = remember(s, q, tick, events) { Book(q.t, q.f, s, c.clock(), c.minute(), events, q.sp, c.nowMs()) }
     val nav = remember { Nav().apply { tab = Start.tab } }
-    var note by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { c.news.collect { note = it; delay(2600); note = null } }
+    var note by remember { mutableStateOf<app.deskling.Note?>(null) }
+    // a newer word replaces the one on screen; one that can be taken back stays longer
+    LaunchedEffect(Unit) { c.news.collectLatest { note = it; delay(if (it.undo != null) 5000 else 2600); note = null } }
     LaunchedEffect(Start.open, Start.capture) {
         Start.capture?.let { nav.capture = it; Start.capture = null }
         when (val o = Start.open) {
@@ -191,8 +193,17 @@ fun Root(s: Settings) {
         val news = if (busy) null else app.deskling.ui.home.nextNews(b)
         if (news != null) app.deskling.ui.home.NewsSheet(news, b, nav)
         else if (!busy) introFor(nav.stack.lastOrNull(), nav.tab)?.takeIf { it.id !in s.seen }?.let { IntroSheet(it) }
+        // the last shown stays drawn while it fades away
+        var shown by remember { mutableStateOf<app.deskling.Note?>(null) }
+        if (note != null) shown = note
         AnimatedVisibility(note != null, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 12.dp, start = 18.dp, end = 18.dp), enter = fadeIn(), exit = fadeOut()) {
-            Text(note ?: "", style = T.bodyB.copy(color = C.bg), modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.ink).padding(horizontal = 16.dp, vertical = 11.dp))
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.ink).padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(shown?.text ?: "", style = T.bodyB.copy(color = C.bg), modifier = Modifier.weight(1f).padding(vertical = 11.dp))
+                shown?.undo?.let { u ->
+                    Text(tr("Отменить", "Undo"), style = T.bodyB.copy(color = C.gold), modifier = Modifier.clip(RoundedCornerShape(10.dp))
+                        .clickable { note = null; c.write { u() } }.padding(horizontal = 10.dp, vertical = 11.dp))
+                }
+            }
         }
     }
 }

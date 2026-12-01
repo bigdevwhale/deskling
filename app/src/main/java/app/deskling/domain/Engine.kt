@@ -89,7 +89,18 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
     // ---------- the lists ----------
     fun shelved(t: Task) = t.shelf > today
     fun returned(t: Task) = t.open && t.shelf in 1..today && t.day == 0L && !t.someday
-    fun overdue(t: Task) = t.open && ((t.day in 1 until today && t.lastDay < today) || (t.deadline in 1 until today))
+    /**
+     * Left behind: the due date has passed; or a step set for a day gone by isn't ticked; or the day has passed with no due date ahead (#18:
+     * a task begun on Thursday with its steps laid out up to Wednesday isn't overdue on Monday while its steps keep up).
+     */
+    fun overdue(t: Task): Boolean {
+        if (!t.open) return false
+        if (t.deadline in 1 until today) return true
+        val dated = t.steps.filter { it.day > 0 }
+        if (dated.isNotEmpty()) return dated.any { !it.done && it.day < today }
+        if (t.deadline >= today) return false
+        return t.day in 1 until today && t.lastDay < today
+    }
     /** Today's list: planned for today or before (an unfinished trip too), due today or overdue, or just back from the shelf. */
     fun onToday(t: Task) = !t.inbox && !shelved(t) && !t.someday && (t.day in 1..today || t.deadline in 1..today || returned(t))
     fun hot(t: Task) = t.urgent && t.important
@@ -176,7 +187,29 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
     val forNext: String get() = tr("на ", "for ") + after(false)
     /** Days off (a weekend, a holiday) lie between today and the next working day. */
     val restAhead: Boolean get() = nextWorkday() > today + 1
-    fun est(t: Task) = if (t.estimate > 0) t.estimate else r.guess
+    /** How long a task takes: its estimate, or what its steps say together, or the usual guess. */
+    fun est(t: Task) = if (t.estimate > 0) t.estimate else t.steps.sumOf { it.min }.takeIf { it > 0 } ?: r.guess
+    /** Minutes for each step (#21): its own, or an even share of what is left of the task's time after the steps that have their own. */
+    fun stepMins(t: Task): Map<String, Int> {
+        val st = t.steps
+        if (st.isEmpty()) return emptyMap()
+        val free = st.count { it.min == 0 }
+        val each = if (free == 0) 0 else (est(t) - st.sumOf { it.min }).coerceAtLeast(0) / free
+        return st.associate { it.text to if (it.min > 0) it.min else each }
+    }
+    /**
+     * What a task asks of [day] (#21). Without steps – all of it. With steps – only the open ones that fall on that day: their own day,
+     * a day gone by (today), or no day of their own when the task itself is on that day. Done steps are done work.
+     */
+    fun load(t: Task, day: Long): Int {
+        val st = t.steps
+        if (st.isEmpty()) return est(t)
+        val share = stepMins(t)
+        val taskOn = t.day == day || (day == today && onToday(t))
+        return st.filter { s -> !s.done && (s.day == day || (day == today && s.day in 1 until today) || (s.day == 0L && taskOn)) }.sumOf { share[it.text] ?: 0 }
+    }
+    /** Open tasks with a step set for [day] (for today: or left from a day gone by). */
+    private fun stepped(day: Long) = open.filter { t -> !t.inbox && t.steps.any { !it.done && (it.day == day || (day == today && it.day in 1 until today)) } }
     fun sheet(day: Long): Sheet {
         val awake = ((r.sleep - r.wake + 1440) % 1440).let { if (it == 0) 1440 else it }
         val wd = LocalDate.ofEpochDay(day).dayOfWeek.value
@@ -190,8 +223,8 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
         if (ev > 0) parts += Part("event", tr("Встречи", "Meetings"), ev)
         val taken = parts.sumOf { it.minutes }
         val free = (awake - taken).coerceAtLeast(0)
-        val list = if (day < today) done.filter { it.doneDay == day } else on(day) + (if (day == today) open.filter { onToday(it) && it.day != today } else emptyList())
-        val planned = list.distinctBy { it.id }.filter { !it.trip }.sumOf { est(it) }
+        val list = if (day < today) done.filter { it.doneDay == day } else on(day) + (if (day == today) open.filter { onToday(it) && it.day != today } else emptyList()) + stepped(day)
+        val planned = list.distinctBy { it.id }.filter { !it.trip }.sumOf { if (day < today) est(it) else load(it, day) }
         // today: only what is left of the waking day, in proportion
         val left = if (day != today) -1 else {
             val gone = ((nowMin - r.wake).coerceIn(0, awake)).toFloat() / awake
@@ -215,7 +248,8 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
     fun unload(day: Long): List<Pair<Task, Long>> {
         val sh = sheet(day); var over = sh.over
         if (over <= 0) return emptyList()
-        val movable = sh.tasks.filter { it.open && !hot(it) && it.time < 0 && !it.trip && it.frog != today && it.deadline != day }
+        // a task whose steps keep their own days doesn't move as a whole
+        val movable = sh.tasks.filter { it.open && !hot(it) && it.time < 0 && !it.trip && it.frog != today && it.deadline != day && it.steps.none { s -> s.day > 0 } }
             .sortedWith(compareBy<Task> { if (it.important) 1 else 0 }.thenByDescending { it.created })
         val room = HashMap<Long, Int>()
         val out = ArrayList<Pair<Task, Long>>()
@@ -225,7 +259,7 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
             while (d <= day + 21) {
                 if (workday(d) || !workday(day)) {
                     val free = room.getOrPut(d) { sheet(d).let { it.free - it.planned } }
-                    if (free >= est(t) && (t.deadline == 0L || d <= t.deadline)) { room[d] = free - est(t); out += t to d; over -= est(t); break }
+                    val need = load(t, day); if (free >= need && (t.deadline == 0L || d <= t.deadline)) { room[d] = free - need; out += t to d; over -= need; break }
                 }
                 d++
             }

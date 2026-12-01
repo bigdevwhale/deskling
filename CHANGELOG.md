@@ -6,6 +6,22 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.4.0] - 2026-12-01
+
+- **Undo «Done» (#7)**, and a «Save» button on the task card (#22).
+- **Not overdue while there's time (#18):** a due date ahead or steps on schedule.
+- **Hours by step (#21):** each day counts only its own steps.
+- **Shift work (#23):** day, night, sleep off, day off, 2 on 2 off, your own cycle.
+- **A livelier office (#20):** the clock ticks, a calendar knows the holidays, snow or rain outside; the lamp, globe, radio and samovar answer a tap.
+
+<!-- tg
+«Исполнено» можно отменить – кнопка «Отменить» в подсказке сверху; в карточке дела появилась кнопка «Сохранить»
+Дело со сроком впереди или с шагами по дням больше не помечается просроченным
+У шагов дела может быть своё время: Табель и летучка считают только шаги этого дня
+Сменный график: день, ночь, отсыпной, выходной, 2 через 2, сутки через трое – в «Мой день»
+Контора ожила: часы идут, календарь знает праздники, за окном снег или дождь, лампа включается, глобус крутится
+-->
+
 ## [1.3.0] - 2026-11-30
 
 - **Working days by date (#15).** Shifts, a working Saturday, a day off: mark dates in «My day» → «By date», or on a day of the month calendar. Repeats, steps and the Watchman follow them.

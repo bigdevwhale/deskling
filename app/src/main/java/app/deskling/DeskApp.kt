@@ -40,13 +40,16 @@ import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.random.Random
 
+/** A word at the top of the screen; with [undo], an «Отменить» button next to it (#7, #22). */
+class Note(val text: String, val undo: (suspend AppContainer.() -> Unit)? = null)
+
 class AppContainer(context: Context) {
     val app: Context = context.applicationContext
     val db = Db.create(app)
     val dao = db.dao()
     val settings = SettingsStore(app)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    val news = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val news = MutableSharedFlow<Note>(extraBufferCapacity = 8)
     private val lock = Mutex()
     /** The day the office lives by; the demo moves it while seeding. */
     @Volatile var clock: () -> Long = { today() }
@@ -55,7 +58,9 @@ class AppContainer(context: Context) {
     @Volatile var nowMs: () -> Long = { System.currentTimeMillis() }
 
     fun write(block: suspend AppContainer.() -> Unit) { scope.launch { block() } }
-    fun say(s: String) { news.tryEmit(s) }
+    fun say(s: String) { news.tryEmit(Note(s)) }
+    /** A word that can be taken back: [undo] runs on «Отменить». */
+    fun say(s: String, undo: suspend AppContainer.() -> Unit) { news.tryEmit(Note(s, undo)) }
 
     suspend fun book(): Book = Book(dao.taskList(), dao.folderList(), settings.now(), clock(), minute(), spents = dao.spentList(), nowMs = nowMs())
 
@@ -114,13 +119,18 @@ class AppContainer(context: Context) {
     }
 
     /** Done: stamped, and a repeating task puts its next copy on the desk. [day] – done on an earlier day, forgot to tick it then (#12). */
-    suspend fun complete(t: Task, day: Long? = null) {
+    suspend fun complete(t: Task, day: Long? = null): Task? {
         val now = nowMs()
         // done stops the stopwatch running on it
         if (dao.running()?.taskId == t.id) stopTimer()
         val (at, d) = stampFor(day ?: dayOf(now))
         saveTask(t.copy(done = at, doneDay = d, stage = 2, inbox = false))
-        next(t, settings.now().routine::works)?.let { saveTask(it) }
+        return next(t, settings.now().routine::works)?.let { saveTask(it) }
+    }
+    /** Done, said with [msg] and an «Отменить» that puts it back as it was – and takes away the next copy of a repeating one (#7, #22). */
+    suspend fun done(t: Task, msg: String, day: Long? = null) {
+        val next = complete(t, day)
+        say(msg) { saveTask(t); next?.let { deleteTask(it) }; say(tr("Вернула в работу: ", "Back in work: ") + t.title) }
     }
     /** Ticks one step of a task's checklist (#10, from «Today»). */
     suspend fun tickStep(t: Task, text: String) = saveTask(t.withItems(t.items.map { if (it.first == text) it.first to true else it }))

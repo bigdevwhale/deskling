@@ -243,7 +243,12 @@ fun RoutinePage(b: Book, nav: Nav) {
         Steps(tr("Домашние дела", "Housework"), mins(r.chores), { put(r.copy(chores = (r.chores - 15).coerceAtLeast(0))) }) { put(r.copy(chores = r.chores + 15)) }
         Steps(tr("Дело без указанного времени", "A task with no time set"), minsShort(r.guess), { put(r.copy(guess = (r.guess - 15).coerceAtLeast(15))) }) { put(r.copy(guess = r.guess + 15)) }
         Text(SectionTitle(tr("Рабочие дни", "Workdays")), style = T.sec, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
-        app.deskling.ui.tasks.Weekdays(r.workdays) { d -> put(r.copy(workdays = if (d in r.workdays) r.workdays - d else r.workdays + d)) }
+        if (r.shift.isEmpty()) app.deskling.ui.tasks.Weekdays(r.workdays) { d -> put(r.copy(workdays = if (d in r.workdays) r.workdays - d else r.workdays + d)) }
+        // shifts instead of the week (#23): day / night / sleeping off / day off, 2 on 2 off, a day on and three off
+        app.deskling.ui.tasks.ShiftCycle(b.today, r.shift, r.shiftFrom) { s, from ->
+            // taken up today: the days gone by keep the usual week (and the stats earned by it)
+            put(r.copy(shift = s, shiftFrom = from, shiftSince = when { s.isEmpty() -> 0; r.shift.isEmpty() -> b.today; else -> r.shiftSince }))
+        }
         // a week that isn't always the same (#15): shifts, a working Saturday, a day off – by date
         val marked = (r.on + r.off).count { it >= b.today }
         Text((if (dates) tr("Свернуть ▴", "Less ▴") else tr("График по датам: смены, отгулы", "By date: shifts, days off") + (if (marked > 0) " · $marked" else "") + " ▾"),
@@ -251,7 +256,7 @@ fun RoutinePage(b: Book, nav: Nav) {
         if (dates) {
             Text(tr("Нажмите на дату, чтобы сделать её рабочей или выходной. Повторы «по рабочим дням», шаги дел и Сторож будут считаться с ней.",
                 "Tap a date to make it a working day or a day off. «On working days» repeats, task steps and the Watchman go by it."), style = T.tiny, modifier = Modifier.padding(bottom = 6.dp))
-            app.deskling.ui.tasks.WorkMonth(b.today, r::works, { d -> java.time.LocalDate.ofEpochDay(d).dayOfWeek.value in r.workdays }) { d -> put(r.mark(d, !r.works(d))) }
+            app.deskling.ui.tasks.WorkMonth(b.today, r::works, r::usual, label = { d -> app.deskling.ui.tasks.shiftLetter(r.shiftOn(d)) }) { d -> put(r.mark(d, !r.works(d))) }
             if (r.on.isNotEmpty() || r.off.isNotEmpty()) Text(tr("Вернуть обычную неделю", "Back to the usual week"), style = T.smallB.copy(color = C.mute),
                 modifier = Modifier.padding(top = 4.dp).tap { put(r.copy(on = emptySet(), off = emptySet())) }.padding(vertical = 8.dp))
         }

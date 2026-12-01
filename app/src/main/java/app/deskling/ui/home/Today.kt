@@ -206,8 +206,10 @@ private fun NowCard(b: Book, nav: Nav, t: Task, pile: Int, onLater: () -> Unit) 
     val now = rememberNow()
     fun stamp() = scope.launch {
         press.animateTo(1f, tween(280)); delay(450)
-        c.complete(t); c.say(tr("Исполнено! +2 скрепки · ", "Done! +2 clips · ") + t.title)
+        c.done(t, tr("Исполнено! +2 скрепки · ", "Done! +2 clips · ") + t.title)
     }
+    // taken back with «Отменить»: the stamp comes off
+    androidx.compose.runtime.LaunchedEffect(t.open) { if (t.open) press.snapTo(0f) }
     val shadow = C.shadow; val card = C.card; val card2 = C.card2
     Box(Modifier.fillMaxWidth().padding(top = 0.dp)) {
         // the sheets under it

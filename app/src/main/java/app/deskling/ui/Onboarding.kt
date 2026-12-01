@@ -96,7 +96,8 @@ fun Onboarding() {
                 Stepper(tr("Дорога в день", "Commute a day"), app.deskling.domain.minsShort(r.road), { r = r.copy(road = (r.road - 15).coerceAtLeast(0)) }) { r = r.copy(road = r.road + 15) }
                 Text(tr("РАБОЧИЕ ДНИ", "WORKDAYS"), style = T.sec, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
                 app.deskling.ui.tasks.Weekdays(r.workdays) { d -> r = r.copy(workdays = if (d in r.workdays) r.workdays - d else r.workdays + d) }
-                Text(tr("Еду, отдых и домашние дела можно уточнить потом в настройках Табеля.", "Meals, rest and housework can be fine-tuned later in the timesheet settings."), style = T.tiny, modifier = Modifier.padding(top = 10.dp))
+                Text(tr("Еду, отдых и домашние дела можно уточнить потом в настройках Табеля. Сменный график (день, ночь, отсыпной, выходной) – там же, в «Мой день».",
+                    "Meals, rest and housework can be fine-tuned later in the timesheet settings. Shift work (day, night, sleep off, off) – there too, in «My day»."), style = T.tiny, modifier = Modifier.padding(top = 10.dp))
                 Spacer(Modifier.height(18.dp))
                 Btn(tr("Дальше", "Next"), Modifier.fillMaxWidth()) { step = 2 }
             }

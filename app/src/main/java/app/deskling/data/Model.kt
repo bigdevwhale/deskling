@@ -108,23 +108,42 @@ data class Task(
      * a day later), kept as «{epochDay}» right after the done flag: «0{20790}подписать».
      */
     val steps: List<Step> get() = checks.lines().filter { it.length > 1 }.map { l ->
-        val rest = l.drop(1)
+        var rest = l.drop(1)
         val m = STEP_DAY.find(rest)
-        Step(if (m != null) rest.substring(m.range.last + 1) else rest, l[0] == '1', m?.groupValues?.get(1)?.toLongOrNull() ?: 0)
+        if (m != null) rest = rest.substring(m.range.last + 1)
+        // how long the step takes (#21), «<15>» after the day
+        val n = STEP_MIN.find(rest)
+        if (n != null) rest = rest.substring(n.range.last + 1)
+        Step(rest, l[0] == '1', m?.groupValues?.get(1)?.toLongOrNull() ?: 0, n?.groupValues?.get(1)?.toIntOrNull() ?: 0)
     }
     /** The checklist as (text, ticked) pairs. */
     val items: List<Pair<String, Boolean>> get() = steps.map { it.text to it.done }
-    /** New (text, ticked) pairs; each step keeps the day it had (found by its text) unless [days] says otherwise. */
-    fun withItems(l: List<Pair<String, Boolean>>, days: Map<String, Long> = steps.associate { it.text to it.day }) = copy(checks = l.filter { it.first.isNotBlank() }
-        .joinToString("\n") { (if (it.second) "1" else "0") + (days[it.first]?.takeIf { d -> d > 0 }?.let { d -> "{$d}" } ?: "") + it.first })
+    /** New (text, ticked) pairs; each step keeps the day and the minutes it had (found by its text) unless [days] / [mins] say otherwise. */
+    fun withItems(l: List<Pair<String, Boolean>>, days: Map<String, Long> = steps.associate { it.text to it.day }, mins: Map<String, Int> = steps.associate { it.text to it.min }) =
+        copy(checks = l.filter { it.first.isNotBlank() }.joinToString("\n") { (if (it.second) "1" else "0") +
+            (days[it.first]?.takeIf { d -> d > 0 }?.let { d -> "{$d}" } ?: "") + (mins[it.first]?.takeIf { m -> m > 0 }?.let { m -> "<$m>" } ?: "") + it.first })
     /** The last day a trip takes (a one-day thing ends on its day). */
     val lastDay get() = if (trip && until > day) until else day
 }
 
-/** One step of a task's checklist; [day] its own day, 0 none (#10). */
-data class Step(val text: String, val done: Boolean, val day: Long = 0)
+/** One step of a task's checklist; [day] its own day, 0 none (#10); [min] how long it takes, 0 not said – a share of the task's time (#21). */
+data class Step(val text: String, val done: Boolean, val day: Long = 0, val min: Int = 0)
 
 private val STEP_DAY = Regex("^\\{(\\d+)\\}")
+private val STEP_MIN = Regex("^<(\\d+)>")
+
+/**
+ * What was changed on a task's form ([edited] against what the form started from, [was]) put onto the task as it is now ([now]) (#22):
+ * what changed elsewhere meanwhile – the frog of the day, the stage the stopwatch set, a step ticked on «Today» – stays.
+ */
+fun mergeEdits(was: Task, edited: Task, now: Task): Task {
+    fun <T> pick(f: (Task) -> T): T = if (f(edited) != f(was)) f(edited) else f(now)
+    return now.copy(title = pick { it.title }, note = pick { it.note }, folderId = pick { it.folderId }, inbox = pick { it.inbox }, day = pick { it.day },
+        time = pick { it.time }, deadline = pick { it.deadline }, shelf = pick { it.shelf }, someday = pick { it.someday }, urgent = pick { it.urgent },
+        important = pick { it.important }, stage = pick { it.stage }, context = pick { it.context }, estimate = pick { it.estimate }, waitFor = pick { it.waitFor },
+        kind = pick { it.kind }, until = pick { it.until }, remind = pick { it.remind }, repeat = pick { it.repeat }, checks = pick { it.checks },
+        done = pick { it.done }, doneDay = pick { it.doneDay }, frog = pick { it.frog }, dropped = pick { it.dropped }, tags = pick { it.tags })
+}
 
 @Dao
 interface Desk {

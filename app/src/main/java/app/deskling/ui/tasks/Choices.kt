@@ -6,6 +6,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -95,7 +97,7 @@ fun Weekdays(on: Set<Int>, modifier: Modifier = Modifier, onToggle: (Int) -> Uni
  * a working day or a day off. Dates changed from the usual week get a dot. [works] tells a day as it is now.
  */
 @Composable
-fun WorkMonth(today: Long, works: (Long) -> Boolean, usual: (Long) -> Boolean, onToggle: (Long) -> Unit) {
+fun WorkMonth(today: Long, works: (Long) -> Boolean, usual: (Long) -> Boolean, label: (Long) -> String? = { null }, onToggle: (Long) -> Unit) {
     var month by remember { mutableStateOf(YearMonth.from(LocalDate.ofEpochDay(today))) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(36.dp).clip(CircleShape).tap { month = month.minusMonths(1) }, contentAlignment = Alignment.Center) { Icon(Icons.BACK, C.ink, 16.dp) }
@@ -119,6 +121,8 @@ fun WorkMonth(today: Long, works: (Long) -> Boolean, usual: (Long) -> Boolean, o
                         .then(if (d == today) Modifier.border(1.5.dp, C.acc, RoundedCornerShape(8.dp)) else Modifier)
                         .tap { onToggle(d) }, contentAlignment = Alignment.Center) {
                         Text("$n", style = T.small.copy(color = if (w) C.acc else C.mute, fontWeight = if (w) FontWeight.Bold else FontWeight.Normal))
+                        // the shift of the cycle in the corner: Д, Н, О (#23)
+                        label(d)?.let { Text(it, style = T.tiny.copy(fontSize = 8.sp, color = if (w) C.acc else C.mute), modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 1.dp)) }
                         if (w != usual(d)) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(5.dp).clip(CircleShape).background(C.gold))
                     }
                 }
@@ -232,3 +236,62 @@ fun MoreTile(text: String, onClick: () -> Unit) {
     }
 }
 
+
+/** The shift's letter under a date: Д day, Н night, О sleeping off; nothing for a day off or with no cycle. */
+fun shiftLetter(c: Char?): String? = when (c) { 'd' -> tr("Д", "D"); 'n' -> tr("Н", "N"); 's' -> tr("О", "S"); else -> null }
+
+private fun shiftWord(c: Char) = when (c) { 'd' -> tr("день", "day"); 'n' -> tr("ночь", "night"); 's' -> tr("отсыпной", "sleep off"); else -> tr("выходной", "off") }
+
+/**
+ * A shift cycle instead of the week (#23): a ready one in a tap («день – ночь – отсыпной – выходной», «2 через 2», «сутки через трое»)
+ * or one's own, a tile a day (a tap goes day → night → sleeping off → day off); then which of its days today is.
+ * Nights and days both count as working days, the sleeping off and the day off don't. [onChange] gets the letters and the cycle's first day.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ShiftCycle(today: Long, shift: String, from: Long, onChange: (String, Long) -> Unit) {
+    var open by remember { mutableStateOf(shift.isNotEmpty()) }
+    Text(if (shift.isNotEmpty()) tr("Сменный график", "Shift work") else tr("Сменный график: день, ночь, отсыпной… ▾", "Shift work: day, night, sleep off… ▾"),
+        style = T.smallB.copy(color = C.acc), modifier = Modifier.padding(top = 6.dp).tap { open = !open || shift.isNotEmpty() }.padding(vertical = 8.dp))
+    if (!open) return
+    // today's place in the cycle
+    val at = if (shift.isEmpty()) 0 else Math.floorMod(today - from, shift.length.toLong()).toInt()
+    val presets = listOf("dns-" to tr("день · ночь · отсыпной · выходной", "day · night · sleep off · off"), "dd--" to tr("2 через 2", "2 on, 2 off"),
+        "d---" to tr("сутки через трое", "24 h on, 3 off"), "dddd---" to tr("4 через 3", "4 on, 3 off"))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        presets.forEach { (k, name) -> Pill(name, shift == k) { onChange(k, today) } }
+    }
+    if (shift.isEmpty()) {
+        Text(tr("Или соберите свой цикл:", "Or make your own cycle:"), style = T.tiny, modifier = Modifier.padding(top = 8.dp))
+        Box(Modifier.padding(top = 4.dp)) { Pill(tr("+ свой цикл", "+ my own cycle"), false) { onChange("dn--", today) } }
+        return
+    }
+    Text(tr("Цикл по дням (нажмите, чтобы сменить):", "The cycle, day by day (tap to change):"), style = T.tiny, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        shift.forEachIndexed { i, c ->
+            val work = c == 'd' || c == 'n'
+            Column(Modifier.size(width = 62.dp, height = 46.dp).clip(RoundedCornerShape(10.dp)).background(if (work) lerpTint(C.acc) else C.card2)
+                .then(if (i == at) Modifier.border(1.5.dp, C.ink, RoundedCornerShape(10.dp)) else Modifier)
+                .tap { val n = "dns-"[("dns-".indexOf(c) + 1) % 4]; onChange(shift.substring(0, i) + n + shift.substring(i + 1), from) },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Text("${i + 1}", style = T.tiny.copy(color = C.mute))
+                Text(shiftWord(c), style = T.tiny.copy(color = if (work) C.acc else C.ink, fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Clip)
+            }
+        }
+        if (shift.length < 14) Box(Modifier.size(width = 36.dp, height = 46.dp).clip(RoundedCornerShape(10.dp)).background(C.card).tap { onChange(shift + "-", from) }, contentAlignment = Alignment.Center) {
+            Text("+", style = T.h3.copy(color = C.mute))
+        }
+        if (shift.length > 2) Box(Modifier.size(width = 36.dp, height = 46.dp).clip(RoundedCornerShape(10.dp)).background(C.card).tap { onChange(shift.dropLast(1), from) }, contentAlignment = Alignment.Center) {
+            Text("−", style = T.h3.copy(color = C.mute))
+        }
+    }
+    Text(tr("Сегодня у меня:", "Today is my:"), style = T.tiny, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        shift.forEachIndexed { i, c -> Pill("${i + 1} · ${shiftWord(c)}", i == at) { onChange(shift, today - i) } }
+    }
+    Text(tr("Смены «день» и «ночь» – рабочие дни, отсыпной и выходной – нет. Отдельные даты можно поправить в «График по датам».",
+        "Day and night shifts are working days; sleeping off and days off aren't. Single dates can be changed under «By date»."),
+        style = T.tiny, modifier = Modifier.padding(top = 8.dp))
+    Text(tr("Вернуться к обычной неделе", "Back to the usual week"), style = T.smallB.copy(color = C.mute),
+        modifier = Modifier.padding(top = 4.dp).tap { open = false; onChange("", 0) }.padding(vertical = 8.dp))
+}

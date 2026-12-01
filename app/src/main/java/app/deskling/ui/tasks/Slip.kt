@@ -111,9 +111,10 @@ fun Slip(b: Book, t: Task, modifier: Modifier = Modifier, compact: Boolean = fal
     fun stampIt() = scope.launch {
         stamp.animateTo(1f, tween(260)); gone = true
         delay(520)
-        c.complete(t)
-        c.say(tr("Исполнено! +2 скрепки · ", "Done! +2 clips · ") + t.title)
+        c.done(t, tr("Исполнено! +2 скрепки · ", "Done! +2 clips · ") + t.title)
     }
+    // taken back with «Отменить»: the stamp comes off
+    androidx.compose.runtime.LaunchedEffect(t.open) { if (t.open) { gone = false; stamp.snapTo(0f); dx.snapTo(0f) } }
     val leftAction = onLeft ?: { c.write { moveTo(t, b.today + 1); say(tr("На завтра: ", "Tomorrow: ") + t.title) } }
     val canSwipe = swipe && !done
     Box(modifier.fillMaxWidth().onSizeChanged { w = it.width.toFloat() }, contentAlignment = Alignment.Center) {
@@ -225,7 +226,7 @@ fun NowCard(b: Book, t: Task, onOpen: () -> Unit) {
             Text(t.title, style = T.h3, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Things(b, t, showDay = false, overdue = false)
             Text(tr("Исполнено", "Done"), style = T.smallB.copy(color = Color.White), modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(50)).background(C.stamp)
-                .tap { c.write { complete(t); say(tr("Исполнено: ", "Done: ") + t.title) } }.padding(horizontal = 14.dp, vertical = 6.dp))
+                .tap { c.write { done(t, tr("Исполнено: ", "Done: ") + t.title) } }.padding(horizontal = 14.dp, vertical = 6.dp))
         }
     }
 }

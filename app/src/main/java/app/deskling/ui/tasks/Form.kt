@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import app.deskling.container
 import app.deskling.data.Task
 import app.deskling.data.tagsOf
+import app.deskling.data.mergeEdits
 import app.deskling.domain.Book
 import app.deskling.domain.Contexts
 import app.deskling.domain.Lang
@@ -339,10 +340,15 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
     // each step's own day (#10), by its text
     val stepDays = remember { mutableStateMapOf<String, Long>().apply { base.steps.forEach { if (it.day > 0) put(it.text, it.day) } } }
     var dayFor by remember { mutableStateOf<String?>(null) }
+    // each step's own minutes (#21), by its text
+    val stepMins = remember { mutableStateMapOf<String, Int>().apply { base.steps.forEach { if (it.min > 0) put(it.text, it.min) } } }
+    var minFor by remember { mutableStateOf<String?>(null) }
+    // what the form had when last written: only what changed since goes onto the task as it is now (#22)
+    var since by remember { mutableStateOf<Task?>(null) }
     val mode = when { t.someday -> When.SOMEDAY; t.shelf > 0 -> When.SHELF; t.day > 0 -> When.DAY; t.deadline > 0 -> When.DEADLINE; else -> When.NONE }
 
     fun result(): Task {
-        var r = t.withItems(items.toList(), stepDays.toMap()).copy(title = t.title.trim())
+        var r = t.withItems(items.toList(), stepDays.toMap(), stepMins.toMap()).copy(title = t.title.trim())
         if (r.remind > 0 && r.time >= 0 && r.day > 0 && old?.let { it.day != r.day || it.time != r.time } != false) r = r.copy(remind = c.at(r.day, r.time) - remindBefore(old, r))
         if (r.day == 0L) r = r.copy(remind = 0, repeat = if (r.deadline > 0) r.repeat else "")
         return r.copy(inbox = if (old == null) mode == When.NONE && r.folderId == 0L && r.waitFor.isBlank() else r.inbox && mode == When.NONE && r.folderId == 0L)
@@ -372,7 +378,22 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { said -> t = understood((t.title.trim() + " " + said).trim()) }
     }
-    fun back() { if (t.title.isNotBlank() && (old == null || result() != old)) { val r = result(); c.write { saveTask(r) } }; nav.pop() }
+    /** The form's state as it started, written the same way as result() (so an untouched form is not «changed»). */
+    val start = remember { result() }
+    /** Changed since opened or last written. */
+    fun dirty() = old != null && t.title.isNotBlank() && result() != (since ?: start)
+    /** The edits put onto the task as it is in the office now (the frog, a ticked step, the stopwatch's stage stay); counted as written. */
+    fun commit(): Task {
+        val r = result(); val cur = b.byId[scr.id]
+        val m = if (cur == null) r else mergeEdits(since ?: start, r, cur)
+        since = r
+        return m
+    }
+    fun back() {
+        if (old == null) { if (t.title.isNotBlank()) { val r = result(); c.write { saveTask(r) } } }
+        else if (dirty()) { val r = commit(); c.write { saveTask(r); say(tr("Изменения сохранены", "Changes saved")) } }
+        nav.pop()
+    }
 
     androidx.activity.compose.BackHandler { back() }
     Column(Modifier.fillMaxSize().background(C.bg).tap {}.statusBarsPadding().navigationBarsPadding().imePadding()) {
@@ -384,6 +405,9 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(44.dp).clip(CircleShape).tap { back() }, contentAlignment = Alignment.Center) { Icon(Icons.BACK, C.ink, 22.dp) }
                 Text(if (old == null) tr("Новое дело", "New task") else dayTitle(b, dayOf(t.created)).let { tr("записано " + it.lowercase(), "written " + it) }, style = T.small, modifier = Modifier.weight(1f))
+                // changes are kept on the way back anyway; the button says so and keeps them right away (#22)
+                if (dirty()) Text(tr("Сохранить", "Save"), style = T.smallB.copy(color = Color.White), modifier = Modifier.clip(RoundedCornerShape(50)).background(C.ok)
+                    .tap { val r = commit(); c.write { saveTask(r); say(tr("Сохранено", "Saved")) } }.padding(horizontal = 14.dp, vertical = 8.dp))
                 if (old != null) Box(Modifier.size(44.dp).clip(CircleShape).tap { del = true }, contentAlignment = Alignment.Center) { Icon(Icons.TRASH, C.mute, 20.dp) }
             }
             // the card on the desk, its folder's tab on top, the clerk looking over its edge
@@ -464,7 +488,7 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                                     val isFrog = old.frog == b.today
                                     Ask("ic_frog", tr("Трудное дело дня", "Hardest task of the day"), tr("Да – с него начнём утро", "Yes – we start the day with it"), isFrog, C.ok,
                                         tr("Отметить, если оно самое неприятное", "Mark it if it's the one you dread")) {
-                                        val r = result(); c.write { saveTask(r); setFrog(if (isFrog) null else r.copy(id = old.id)); say(if (isFrog) tr("Больше не трудное дело дня", "No longer the hardest task") else tr("Трудное дело дня – начни с него", "The hardest task – start with it")) }
+                                        val r = commit(); c.write { saveTask(r); setFrog(if (isFrog) null else r.copy(id = old.id)); say(if (isFrog) tr("Больше не трудное дело дня", "No longer the hardest task") else tr("Трудное дело дня – начни с него", "The hardest task – start with it")) }
                                     }
                                 }
                                 if (worked > 0) Ask("prop_hourglass", tr("Уже потрачено", "Time logged"), app.deskling.ui.time.hrs(worked), true, C.blue, "") { back(); nav.stack.clear(); nav.tab = 2 }
@@ -482,6 +506,7 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                                             if (on) Icon(Icons.CHECK, Color.White, 14.dp)
                                         }
                                         Text(txt, style = T.body.copy(color = if (on) C.mute else C.ink), modifier = Modifier.weight(1f).padding(start = 10.dp))
+                                        stepMins[txt]?.let { m -> Text("≈" + minsShort(m) + if (stepDays[txt] != null) " · " else "", style = T.small.copy(color = C.mute)) }
                                         stepDays[txt]?.let { d -> Text(stepDay(b, d), style = T.smallB.copy(color = if (!on && d < b.today) C.bad else if (d == b.today) C.acc else C.mute)) }
                                     }
                                 }
@@ -514,7 +539,7 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                 // the stopwatch: start counting time on this task, or stop it
                 val mine = b.runningFor(old)
                 Column(Modifier.padding(end = 10.dp).size(56.dp).clip(RoundedCornerShape(14.dp)).background(if (mine) tint.copy(alpha = .18f) else C.card).tap {
-                    if (mine) c.write { stopTimer() } else { val r = result(); c.write { saveTask(r); startTimer(r.copy(id = old.id)); say(tr("Засекаю: ", "Timing: ") + r.title) } }
+                    if (mine) c.write { stopTimer() } else { val r = commit(); c.write { saveTask(r); startTimer(r.copy(id = old.id)); say(tr("Засекаю: ", "Timing: ") + r.title) } }
                 }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     if (mine) {
                         val now = app.deskling.ui.time.rememberNow()
@@ -528,14 +553,14 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                 Row(Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(14.dp)).background(C.stamp).tap {
                     scope.launch {
                         press.animateTo(1f, androidx.compose.animation.core.tween(280))
-                        val r = result(); c.write { saveTask(r); complete(r); say(tr("Исполнено: ", "Done: ") + r.title) }
+                        val r = commit(); c.write { val s = saveTask(r); done(s, tr("Исполнено: ", "Done: ") + s.title) }
                         kotlinx.coroutines.delay(650); nav.pop()
                     }
                 }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                     Pic("prop_stamper", 40.dp)
                     Text(tr("Исполнено", "Done"), style = T.btn.copy(color = Color.White), modifier = Modifier.padding(start = 8.dp))
                 }
-            } else Ghost(tr("Вернуть в работу", "Reopen"), Modifier.fillMaxWidth()) { c.write { reopen(t) }; nav.pop() }
+            } else Ghost(tr("Вернуть в работу", "Reopen"), Modifier.fillMaxWidth()) { val r = commit(); c.write { reopen(r) }; nav.pop() }
         }
         // forgot to tick it the day it was done (#12): stamp it with that day
         if (old != null && (!old.open || dayOf(old.created) < b.today)) Text(
@@ -554,7 +579,7 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                 (b.today downTo first).forEach { d ->
                     Pill(doneLabel(b, d), !old.open && old.doneDay == d) {
                         sheet = null
-                        if (old.open) { val r = result(); c.write { saveTask(r); complete(r, d); say(tr("Исполнено ${doneLabel(b, d)}: ", "Done ${doneLabel(b, d)}: ") + r.title) }; nav.pop() }
+                        if (old.open) { val r = commit(); c.write { val s = saveTask(r); done(s, tr("Исполнено ${doneLabel(b, d)}: ", "Done ${doneLabel(b, d)}: ") + s.title, d) }; nav.pop() }
                         else c.write { doneOn(old, d) }
                     }
                 }
@@ -668,7 +693,11 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                     val sd = stepDays[s]
                     Text(if (sd != null) stepDay(b, sd) else tr("день", "day"), style = T.smallB.copy(color = if (sd != null) C.acc else C.mute),
                         modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (sd != null) C.accSoft else Color.Transparent).tap { dayFor = s }.padding(horizontal = 8.dp, vertical = 4.dp))
-                    Box(Modifier.size(30.dp).tap { stepDays.remove(s); items.removeAt(i) }, contentAlignment = Alignment.Center) { Icon(Icons.CLOSE, C.mute, 14.dp) }
+                    // how long the step takes (#21)
+                    val sm = stepMins[s]
+                    Text(if (sm != null) minsShort(sm) else "≈", style = T.smallB.copy(color = if (sm != null) C.acc else C.mute),
+                        modifier = Modifier.padding(start = 4.dp).clip(RoundedCornerShape(8.dp)).background(if (sm != null) C.accSoft else Color.Transparent).tap { minFor = s }.padding(horizontal = 8.dp, vertical = 4.dp))
+                    Box(Modifier.size(30.dp).tap { stepDays.remove(s); stepMins.remove(s); items.removeAt(i) }, contentAlignment = Alignment.Center) { Icon(Icons.CLOSE, C.mute, 14.dp) }
                     if (items.size > 1) Box(Modifier.size(36.dp).pointerInput(Unit) {
                         detectDragGestures(onDragStart = { dragging = i; dy = 0f }, onDragEnd = { dragging = -1; dy = 0f }, onDragCancel = { dragging = -1; dy = 0f }) { ch, d ->
                             ch.consume()
@@ -698,6 +727,10 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                 else Text(tr("Задайте срок в «Когда» – и шаги можно будет разложить по дням до него.", "Set a due date in «When» to spread the steps over the days up to it."),
                     style = T.small, modifier = Modifier.padding(top = 8.dp))
             }
+            // how the task's time is shared out (#21)
+            if (items.isNotEmpty()) Text(tr("«≈» – сколько займёт шаг. Табель считает в каждый день только шаги этого дня; шагам без времени – поровну из оставшегося времени дела.",
+                "«≈» – how long a step takes. The timesheet counts only each day's own steps; steps with no time share what's left of the task's time."),
+                style = T.tiny, modifier = Modifier.padding(top = 8.dp))
             ReadyLists(b, items.map { it.first } + listOfNotNull(newItem.trim().ifEmpty { null }), onPut = { l -> items.addAll(l.items.filter { x -> items.none { it.first.equals(x, true) } }.map { it to false }) })
             if (t.trip && items.isEmpty()) Text(tr("Взять стандартный список", "Use the standard list"), style = T.smallB.copy(color = C.acc), modifier = Modifier.padding(top = 8.dp).tap {
                 items.addAll((if (Lang.ru) listOf("Паспорт", "Билеты", "Зарядка", "Ноутбук", "Документы для встречи", "Смена одежды") else
@@ -718,6 +751,16 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
             }
             MonthGrid(b, month, stepDays[s] ?: 0L) { d -> stepDays[s] = d; dayFor = null }
             Ghost(tr("Без дня", "No day"), Modifier.fillMaxWidth().padding(top = 8.dp), small = true) { stepDays.remove(s); dayFor = null }
+        }
+    }
+    minFor?.let { s ->
+        Popup({ minFor = null }) {
+            Text(tr("Сколько займёт шаг", "How long the step takes"), style = T.h3)
+            Text("«$s»", style = T.small, modifier = Modifier.padding(bottom = 6.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                EstTile(0, tr("поровну", "a share"), stepMins[s] == null) { stepMins.remove(s); minFor = null }
+                listOf(5, 10, 15, 30, 45, 60, 90, 120, 180, 240).forEach { m -> EstTile(m, minsShort(m), stepMins[s] == m) { stepMins[s] = m; minFor = null } }
+            }
         }
     }
     if (del && old != null) Popup({ del = false }) {

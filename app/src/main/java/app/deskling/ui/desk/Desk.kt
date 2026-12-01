@@ -266,7 +266,7 @@ private fun Board(b: Book, nav: Nav) {
         tr("В работе", "Doing") to pool.filter { it.stage == 1 },
         tr("Готово", "Done") to b.done.filter { it.doneDay >= b.week && (f == 0L || it.folderId == f) }.sortedByDescending { it.done },
     )
-    fun move(t: Task, from: Int, to: Int) = c.write { if (to == from) return@write; if (to >= 2) { complete(t); say(tr("Исполнено: ", "Done: ") + t.title) } else if (from == 2) reopen(t).let { if (to == 0) setStage(it, 0) } else setStage(t, to) }
+    fun move(t: Task, from: Int, to: Int) = c.write { if (to == from) return@write; if (to >= 2) done(t, tr("Исполнено: ", "Done: ") + t.title) else if (from == 2) reopen(t).let { if (to == 0) setStage(it, 0) } else setStage(t, to) }
     Box(Modifier.fillMaxSize().onGloballyPositioned { d.origin = it.positionInRoot() }) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

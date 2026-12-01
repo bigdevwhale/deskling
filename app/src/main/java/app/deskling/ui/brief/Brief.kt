@@ -326,12 +326,13 @@ private fun Plan(b: Book, nav: Nav, onNext: () -> Unit) {
     if (b.todayList.isNotEmpty()) {
         // the day as a bar: each task a block as long as it takes, the free time ends at the line
         val scale = maxOf(sh.planned, cap, 1)
-        val tasks = b.todayList.filter { !it.trip }
+        // each task by what it asks of today: only today's steps of a task laid out over days (#21)
+        val tasks = b.todayList.filter { !it.trip && b.load(it, b.today) > 0 }
         Box(Modifier.fillMaxWidth().height(34.dp)) {
             Row(Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)).background(C.track), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 tasks.forEach { t ->
                     val tint = b.folderOf(t)?.let { Color(0xFF000000 or it.color) } ?: C.acc
-                    Box(Modifier.weight(b.est(t).toFloat()).fillMaxHeight().background(tint.copy(alpha = .75f)))
+                    Box(Modifier.weight(b.load(t, b.today).toFloat()).fillMaxHeight().background(tint.copy(alpha = .75f)))
                 }
                 if (scale > sh.planned) Spacer(Modifier.weight((scale - sh.planned).toFloat()))
             }
@@ -354,7 +355,8 @@ private fun Plan(b: Book, nav: Nav, onNext: () -> Unit) {
                     Box(Modifier.size(34.dp).clip(CircleShape).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) { Mini(clerkOf(b, t), 32.dp) }
                     Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                         Text(t.title, style = T.smallB, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("≈ " + minsShort(b.est(t)), style = T.tiny)
+                        val today = b.load(t, b.today)
+                        Text("≈ " + minsShort(today) + if (today < b.est(t)) tr(" сегодня из ${minsShort(b.est(t))}", " today of ${minsShort(b.est(t))}") else "", style = T.tiny)
                     }
                     if (!b.hot(t)) Text(tr("завтра →", "tomorrow →"), style = T.smallB.copy(color = C.blue),
                         modifier = Modifier.clip(RoundedCornerShape(50)).background(C.blue.copy(alpha = .1f)).tap { c.write { moveTo(t, b.today + 1) } }.padding(horizontal = 10.dp, vertical = 6.dp))
@@ -390,7 +392,7 @@ fun ReviewPage(b: Book, nav: Nav) {
                     if (b.overdueList.isEmpty()) 4 else 3)
                 Sorter(b, b.overdueList, acts = { t -> listOf(
                     Act("ic_calendar", tr("На понедельник", "To Monday"), fmtDayShort(mon), C.stamp) { c.write { moveTo(t, mon).let { if (t.deadline in 1 until mon) saveTask(it.copy(deadline = 0)) } } },
-                    Act("ic_stamp", tr("Уже сделано", "Already done"), tr("отметить", "stamp it"), C.ok) { c.write { complete(t) } },
+                    Act("ic_stamp", tr("Уже сделано", "Already done"), tr("отметить", "stamp it"), C.ok) { c.write { done(t, tr("Исполнено: ", "Done: ") + t.title) } },
                     Act("ic_tray", tr("Без даты", "No date"), tr("когда будет время", "when there's time")) { c.write { saveTask(t.copy(day = 0, time = -1, deadline = 0)) } },
                     Act("prop_cork", tr("Когда-нибудь", "Someday"), tr("без срока", "no date")) { c.write { someday(t.copy(deadline = 0)) } },
                     Act("prop_basket", tr("В корзину", "Drop it"), tr("не нужно", "not needed"), C.bad) { c.write { drop(t) } },
@@ -400,7 +402,7 @@ fun ReviewPage(b: Book, nav: Nav) {
                 Says(b, "courier", if (b.waiting.isEmpty()) tr("Никого не ждём.", "We're not waiting on anyone.") else tr("Вот кого мы ждём. Ответили?", "Here's who we're waiting on. Did they answer?"),
                     if (b.waiting.isEmpty()) 4 else 3)
                 Sorter(b, b.waiting, acts = { t -> listOf(
-                    Act("ic_stamp", tr("Ответили", "Answered"), tr("готово", "done"), C.ok) { c.write { complete(t) } },
+                    Act("ic_stamp", tr("Ответили", "Answered"), tr("готово", "done"), C.ok) { c.write { done(t, tr("Исполнено: ", "Done: ") + t.title) } },
                     Act("ic_bell", tr("Напомнить", "Nudge"), tr("в понедельник", "on Monday")) { c.write { moveTo(t, mon) } },
                     Act("ic_envelope", tr("Ещё ждём", "Still waiting"), tr("оставить", "leave it")) {},
                     Act("prop_basket", tr("Не нужно", "Not needed"), tr("в корзину", "drop it"), C.bad) { c.write { drop(t) } },
