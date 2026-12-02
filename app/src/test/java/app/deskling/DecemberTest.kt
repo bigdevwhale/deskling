@@ -93,4 +93,26 @@ class DecemberTest {
         assertEquals(d("2026-12-01"), m.frog)
         assertEquals(1, m.stage)
     }
+
+    @Test fun thePlanCountsWhatItShows() {
+        // #25: 5 h 10 min of today's steps, yet the briefing said two hours more
+        val today = d("2026-12-02")
+        val a = task(id = 1, day = "2026-12-02").withItems(listOf("Смета" to false), mins = mapOf("Смета" to 120))
+        // put off till Friday, though it was set for today – takes no hours today
+        val shelved = task(id = 2, day = "2026-12-02", estimate = 60).copy(shelf = d("2026-12-04"))
+        val someday = task(id = 3, day = "2026-12-02", estimate = 60).copy(someday = true)
+        // set for Friday, with a step for today: today's work, and the plan lists it
+        val later = task(id = 4, day = "2026-12-04").withItems(listOf("Позвонить" to false, "Сдать" to false),
+            days = mapOf("Позвонить" to today, "Сдать" to d("2026-12-04")), mins = mapOf("Позвонить" to 30, "Сдать" to 60))
+        val b = book("2026-12-02", a, shelved, someday, later)
+        val sh = b.sheet(today)
+        assertEquals(150, sh.planned)
+        assertEquals(setOf(1L, 4L), sh.tasks.map { it.id }.toSet())
+        // what the bar shows adds up to the hours said
+        assertEquals(sh.planned, sh.tasks.sumOf { b.load(it, today) })
+        // a step left from yesterday is today's too, and said so
+        val behind = task(id = 5, day = "2026-12-01").withItems(listOf("Черновик" to false), days = mapOf("Черновик" to d("2026-12-01")), mins = mapOf("Черновик" to 40))
+        assertEquals(40, book("2026-12-02", behind).leftover(behind))
+        assertTrue(book("2026-12-02", task(id = 6, day = "2026-12-02")).guessed(task(id = 6, day = "2026-12-02")))
+    }
 }

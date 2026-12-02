@@ -210,6 +210,12 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
     }
     /** Open tasks with a step set for [day] (for today: or left from a day gone by). */
     private fun stepped(day: Long) = open.filter { t -> !t.inbox && t.steps.any { !it.done && (it.day == day || (day == today && it.day in 1 until today)) } }
+    /** Put off past [day] or «someday»: it takes no hours that day (#25), though it may have a date or a step on it. */
+    private fun aside(t: Task, day: Long) = t.someday || t.shelf > day
+    /** The minutes [t] asks of today that are left from steps of days gone by (#25), to say so on the plan. */
+    fun leftover(t: Task): Int { val share = stepMins(t); return t.steps.filter { !it.done && it.day in 1 until today }.sumOf { share[it.text] ?: 0 } }
+    /** No time said for [t] anywhere: the usual guess stands in for it. */
+    fun guessed(t: Task) = t.estimate <= 0 && t.steps.none { it.min > 0 }
     fun sheet(day: Long): Sheet {
         val awake = ((r.sleep - r.wake + 1440) % 1440).let { if (it == 0) 1440 else it }
         val wd = LocalDate.ofEpochDay(day).dayOfWeek.value
@@ -223,7 +229,7 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
         if (ev > 0) parts += Part("event", tr("Встречи", "Meetings"), ev)
         val taken = parts.sumOf { it.minutes }
         val free = (awake - taken).coerceAtLeast(0)
-        val list = if (day < today) done.filter { it.doneDay == day } else on(day) + (if (day == today) open.filter { onToday(it) && it.day != today } else emptyList()) + stepped(day)
+        val list = if (day < today) done.filter { it.doneDay == day } else (on(day) + (if (day == today) open.filter { onToday(it) && it.day != today } else emptyList()) + stepped(day)).filter { !aside(it, day) }
         val planned = list.distinctBy { it.id }.filter { !it.trip }.sumOf { if (day < today) est(it) else load(it, day) }
         // today: only what is left of the waking day, in proportion
         val left = if (day != today) -1 else {

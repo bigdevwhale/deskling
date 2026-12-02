@@ -36,7 +36,11 @@ data class Draft(
 object Parse {
     private const val A = "(?<![\\p{L}\\d])"   // a word starts here
     private const val Z = "(?![\\p{L}\\d])"    // a word ends here
-    private fun rx(s: String) = Regex(s, setOf(RegexOption.IGNORE_CASE))
+    private val SPACES = Regex("\\s+")
+    private val TAIL = Regex("(?i)(?:^|\\s)(в|во|на|к|ко|до|с|by|at|on|in|to)\\s*[,.]?$")
+    /** Compiled once (#24): the line is read again at every letter typed, and building some sixty patterns each time made the typing lag. */
+    private val compiled = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+    private fun rx(s: String) = compiled.getOrPut(s) { Regex(s, setOf(RegexOption.IGNORE_CASE)) }
 
     private val WEEKDAYS_RU = listOf("понедельник", "вторник", "сред", "четверг", "пятниц", "суббот", "воскресен")
     private val WEEKDAYS_EN = listOf("monday|mon", "tuesday|tue|tues", "wednesday|wed", "thursday|thu|thurs", "friday|fri", "saturday|sat", "sunday|sun")
@@ -64,7 +68,7 @@ object Parse {
     }
     private fun monthOf(w: String): Int? {
         val s = w.lowercase()
-        MONTHS_RU.forEachIndexed { i, p -> if (Regex("^$p").containsMatchIn(s)) return i + 1 }
+        MONTHS_RU.forEachIndexed { i, p -> if (rx("^$p").containsMatchIn(s)) return i + 1 }
         MONTHS_EN.forEachIndexed { i, p -> if (p.split('|').any { s == it }) return i + 1 }
         return null
     }
@@ -293,9 +297,9 @@ object Parse {
         if (d.time >= 0 && d.day == 0L && d.shelf == 0L) d = d.copy(day = if (d.time > nowMin) t else t + 1)
         // a deadline in two days or less is urgent by itself
         if (d.deadline > 0 && d.deadline - t <= 2) d = d.copy(urgent = true)
-        var title = st.text.replace(Regex("\\s+"), " ").trim()
+        var title = st.text.replace(SPACES, " ").trim()
         // prepositions left hanging at the end, stray punctuation
-        repeat(3) { title = title.replace(Regex("(?i)(?:^|\\s)(в|во|на|к|ко|до|с|by|at|on|in|to)\\s*[,.]?$"), "").trim().trim(',', ';', '-', '–').trim() }
+        repeat(3) { title = title.replace(TAIL, "").trim().trim(',', ';', '-', '–').trim() }
         if (d.context.isEmpty()) d = d.copy(context = guessContext(title))
         return d.copy(title = title.cap(), heard = st.heard.filter { it.isNotBlank() })
     }

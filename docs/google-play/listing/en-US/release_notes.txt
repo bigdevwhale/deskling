@@ -1,5 +1,2 @@
-«Done» can be undone – «Undo» in the note at the top. The task card has a «Save» button.
-A task with its due date ahead, or its steps keeping to their days, is no longer overdue.
-Steps can have their own time: the timesheet and the briefing count only that day's steps.
-Shift work: day, night, sleep off, day off, 2 on 2 off, 24 h on 3 off – in «My day».
-A livelier office: the clock ticks, the calendar knows holidays, snow or rain outside, the lamp switches on, the globe spins.
+The briefing counts the hours honestly: tasks put off or kept for someday take no time, and the list shows every task the sum is made of – and where its minutes come from: steps of past days or no time given.
+Typing a new task no longer lags.

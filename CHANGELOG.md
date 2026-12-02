@@ -6,6 +6,17 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.4.1] - 2026-12-02
+
+### Fixed
+- **The briefing's hours add up (#25):** tasks put off or kept for someday take no time; the bar and the list show every task the sum is made of, with where its minutes come from.
+- **Typing no longer lags (#24)** on a new task.
+
+<!-- tg
+Летучка считает часы честно: в списке видно каждое дело, из которого сложена сумма, а отложенные дела время больше не занимают
+Текст больше не отстаёт, когда пишешь новое дело
+-->
+
 ## [1.4.0] - 2026-12-01
 
 - **Undo «Done» (#7)**, and a «Save» button on the task card (#22).

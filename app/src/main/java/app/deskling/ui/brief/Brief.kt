@@ -326,8 +326,10 @@ private fun Plan(b: Book, nav: Nav, onNext: () -> Unit) {
     if (b.todayList.isNotEmpty()) {
         // the day as a bar: each task a block as long as it takes, the free time ends at the line
         val scale = maxOf(sh.planned, cap, 1)
-        // each task by what it asks of today: only today's steps of a task laid out over days (#21)
-        val tasks = b.todayList.filter { !it.trip && b.load(it, b.today) > 0 }
+        // each task by what it asks of today: only today's steps of a task laid out over days (#21);
+        // the same tasks the hours above are summed from (#25): today's list and those with a step today, set for another day
+        val rows = (b.todayList + sh.tasks).distinctBy { it.id }
+        val tasks = rows.filter { !it.trip && it in sh.tasks && b.load(it, b.today) > 0 }
         Box(Modifier.fillMaxWidth().height(34.dp)) {
             Row(Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)).background(C.track), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 tasks.forEach { t ->
@@ -348,17 +350,22 @@ private fun Plan(b: Book, nav: Nav, onNext: () -> Unit) {
             Text(tr("| конец свободного времени", "| end of free time"), style = T.tiny.copy(color = if (over) C.bad else C.mute))
         }
         Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            b.todayList.forEach { t ->
+            rows.forEach { t ->
                 val tint = b.folderOf(t)?.let { Color(0xFF000000 or it.color) } ?: C.acc
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.card).tap { nav.push(Screen.TaskEdit(t.id)) }.padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(34.dp).clip(CircleShape).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) { Mini(clerkOf(b, t), 32.dp) }
                     Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                         Text(t.title, style = T.smallB, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val today = b.load(t, b.today)
-                        Text("≈ " + minsShort(today) + if (today < b.est(t)) tr(" сегодня из ${minsShort(b.est(t))}", " today of ${minsShort(b.est(t))}") else "", style = T.tiny)
+                        val today = if (t in sh.tasks && !t.trip) b.load(t, b.today) else 0
+                        val left = b.leftover(t)
+                        // where the minutes come from (#25): today's share of the whole, steps left from days gone by, a guess
+                        Text("≈ " + minsShort(today) + (if (today < b.est(t)) tr(" сегодня из ${minsShort(b.est(t))}", " today of ${minsShort(b.est(t))}") else "") +
+                            (if (left > 0 && today > 0) tr(" · ${minsShort(left)} – шаги прошлых дней", " · ${minsShort(left)} from steps of past days") else "") +
+                            (if (today > 0 && b.guessed(t)) tr(" · время не указано, беру ${minsShort(b.est(t))}", " · no time given, taking ${minsShort(b.est(t))}") else "") +
+                            (if (t.day > b.today) tr(" · шаг на сегодня", " · a step today") else ""), style = T.tiny)
                     }
-                    if (!b.hot(t)) Text(tr("завтра →", "tomorrow →"), style = T.smallB.copy(color = C.blue),
+                    if (!b.hot(t) && t in b.todayList) Text(tr("завтра →", "tomorrow →"), style = T.smallB.copy(color = C.blue),
                         modifier = Modifier.clip(RoundedCornerShape(50)).background(C.blue.copy(alpha = .1f)).tap { c.write { moveTo(t, b.today + 1) } }.padding(horizontal = 10.dp, vertical = 6.dp))
                 }
             }
