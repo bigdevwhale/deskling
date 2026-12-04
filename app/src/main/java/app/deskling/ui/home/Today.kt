@@ -297,7 +297,7 @@ fun shelves(b: Book) = listOf(
 fun Shelves(b: Book, nav: Nav) {
     val all = shelves(b)
     var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(if (b.inbox.isNotEmpty()) "inbox" else "today") }
-    var folder by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(-1L) }
+    var folder by nav::listFolder
     var tag by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     fun inFolder(l: List<Task>) = (if (folder < 0) l else l.filter { it.folderId == folder }).let { x -> if (tag.isEmpty()) x else x.filter { b.hasTag(it, tag) } }
     val sh = all.first { it.id == tab }
@@ -317,7 +317,7 @@ fun Shelves(b: Book, nav: Nav) {
                 b.folders.filter { it.closed == 0L }.forEach { f ->
                     val n = b.inFolder(f).count { it.open }
                     // a folder picked: first its whole pile («Все»), the lists after
-                    PetFilter(f.species, f.title, Color(0xFF000000 or f.color), folder == f.id, n) { if (folder == f.id) folder = -1 else { folder = f.id; tab = "all" } }
+                    PetFilter(f.species, f.title, Color(0xFF000000 or f.color), folder == f.id, n, f.shiny) { if (folder == f.id) folder = -1 else { folder = f.id; tab = "all" } }
                 }
                 Column(Modifier.width(64.dp).tap { nav.push(Screen.FolderEdit()) }, horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(52.dp).clip(CircleShape).border(1.5.dp, C.line, CircleShape), contentAlignment = Alignment.Center) { Text("+", style = T.h2.copy(color = C.mute)) }
@@ -368,14 +368,14 @@ fun Shelves(b: Book, nav: Nav) {
         if (tab == "inbox" && list.isNotEmpty()) item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(14.dp)).background(C.stamp.copy(alpha = .1f)).tap { nav.push(Screen.Briefing) }
                 .padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Mini("secretary", 30.dp)
+                Mini("secretary", 30.dp, shiny = "secretary" in b.s.shiny)
                 Text(tr("Разобрать по одному – куда что", "Sort them one by one"), style = T.smallB, modifier = Modifier.weight(1f).padding(start = 8.dp))
                 Text("→", style = T.bodyB.copy(color = C.stamp))
             }
         }
         if (list.isEmpty()) item {
             Column(Modifier.fillMaxWidth().padding(top = 30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Creature(b.folderById[folder]?.species ?: "secretary", 2, 110.dp)
+                Creature(b.folderById[folder]?.species ?: "secretary", 2, 110.dp, shiny = b.folderById[folder]?.shiny ?: false)
                 Text(when (tab) { "all" -> if (folder >= 0) tr("В папке нет открытых дел.", "No open tasks in the folder.") else tr("Открытых дел нет.", "No open tasks.")
                     "inbox" -> tr("Входящие пусты – всё разобрано.", "The inbox is empty – all sorted.")
                     "today" -> tr("На сегодня здесь ничего.", "Nothing for today here.")
@@ -403,12 +403,12 @@ fun Shelves(b: Book, nav: Nav) {
 
 /** A folder's pet as a round filter button with its name under it, a tag with how many tasks are open. [kind] null – «all». */
 @Composable
-private fun PetFilter(kind: String?, title: String, tint: Color, on: Boolean, n: Int, onClick: () -> Unit) {
+private fun PetFilter(kind: String?, title: String, tint: Color, on: Boolean, n: Int, shiny: Boolean = false, onClick: () -> Unit) {
     Column(Modifier.width(64.dp).tap(onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
             Box(Modifier.size(52.dp).clip(CircleShape).background(if (on) tint.copy(alpha = .2f) else C.card).border(if (on) 2.5.dp else 0.dp, if (on) tint else Color.Transparent, CircleShape),
                 contentAlignment = Alignment.BottomCenter) {
-                if (kind != null) Mini(kind, 48.dp) else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Pic("ic_tray", 32.dp) }
+                if (kind != null) Mini(kind, 48.dp, shiny = shiny) else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Pic("ic_tray", 32.dp) }
             }
             if (n > 0) Text("$n", style = T.tiny.copy(color = Color.White, fontSize = 10.sp), modifier = Modifier.align(Alignment.TopEnd).clip(CircleShape).background(tint).padding(horizontal = 5.dp, vertical = 1.dp))
         }

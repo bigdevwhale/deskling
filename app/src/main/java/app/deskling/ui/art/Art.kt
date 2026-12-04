@@ -66,12 +66,12 @@ enum class Look { FULL, DIM, SHADOW }
 
 private val still = BuildConfig.SHOTS
 
-private fun shinyFilter(): ColorFilter {
-    val a = PI.toFloat() * .55f; val c = cos(a); val s = sin(a)
-    return ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
-        .213f + c * .787f - s * .213f, .715f - c * .715f - s * .715f, .072f - c * .072f + s * .928f, 0f, 0f,
-        .213f - c * .213f + s * .143f, .715f + c * .285f + s * .140f, .072f - c * .072f - s * .283f, 0f, 0f,
-        .213f - c * .213f - s * .787f, .715f - c * .715f + s * .715f, .072f + c * .928f + s * .072f, 0f, 0f,
+private val shiny: ColorFilter by lazy {
+    val a = PI.toFloat() * .55f; val c = cos(a); val s = sin(a); val k = 1.45f; val o = -75f
+    ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
+        k * (.213f + c * .787f - s * .213f), k * (.715f - c * .715f - s * .715f), k * (.072f - c * .072f + s * .928f), 0f, o,
+        k * (.213f - c * .213f + s * .143f), k * (.715f + c * .285f + s * .140f), k * (.072f - c * .072f - s * .283f), 0f, o,
+        k * (.213f - c * .213f - s * .787f), k * (.715f - c * .715f + s * .715f), k * (.072f + c * .928f + s * .072f), 0f, o,
         0f, 0f, 0f, 1f, 0f)))
 }
 
@@ -109,7 +109,7 @@ fun DrawScope.drawCreature(img: ImageBitmap?, kind: String, frame: Int, look: Lo
     withTransform({ translate(0f, dy); scale((if (flip) -1f else 1f) * sx, sy, foot) }) {
         drawImage(img, IntOffset.Zero, IntSize(img.width, img.height), IntOffset(((w - bw) / 2).roundToInt(), (foot.y - bh).roundToInt()), IntSize(bw, bh),
             alpha = if (look == Look.SHADOW) .82f else 1f, filterQuality = FilterQuality.Medium,
-            colorFilter = when (look) { Look.SHADOW -> shadowFilter; Look.DIM -> dimFilter; else -> if (shiny) shinyFilter() else null })
+            colorFilter = when (look) { Look.SHADOW -> shadowFilter; Look.DIM -> dimFilter; else -> if (shiny) app.deskling.ui.art.shiny else null })
     }
     if (look == Look.SHADOW) { // two eyes glinting in the dark
         val blink = if (still) 1f else if ((time * 5) % 1f < .08f) .1f else 1f
@@ -124,7 +124,7 @@ fun DrawScope.drawCreature(img: ImageBitmap?, kind: String, frame: Int, look: Lo
 
 /** A small still picture of a creature (its calm frame), a dark shape when not met yet. */
 @Composable
-fun Mini(kind: String, size: Dp, modifier: Modifier = Modifier, dim: Boolean = false, frame: Int = 2) {
+fun Mini(kind: String, size: Dp, modifier: Modifier = Modifier, dim: Boolean = false, frame: Int = 2, shiny: Boolean = false) {
     val ctx = LocalContext.current
     val img = Art.pet(ctx, kind, frame)
     Canvas(modifier.size(size)) {
@@ -133,7 +133,7 @@ fun Mini(kind: String, size: Dp, modifier: Modifier = Modifier, dim: Boolean = f
         val box = minOf(w / img.width, h / img.height) * .94f
         val dw = img.width * box; val dh = img.height * box
         drawImage(img, IntOffset.Zero, IntSize(img.width, img.height), IntOffset(((w - dw) / 2).roundToInt(), ((h - dh) / 2).roundToInt()), IntSize(dw.roundToInt(), dh.roundToInt()),
-            filterQuality = FilterQuality.Medium, colorFilter = if (dim) (if (app.deskling.ui.theme.C.dark) darkShadow else shadowFilter) else null, alpha = if (dim) (if (app.deskling.ui.theme.C.dark) .55f else .3f) else 1f)
+            filterQuality = FilterQuality.Medium, colorFilter = if (dim) (if (app.deskling.ui.theme.C.dark) darkShadow else shadowFilter) else if (shiny) app.deskling.ui.art.shiny else null, alpha = if (dim) (if (app.deskling.ui.theme.C.dark) .55f else .3f) else 1f)
     }
 }
 
@@ -183,7 +183,7 @@ fun Pic(name: String, size: Dp, modifier: Modifier = Modifier, alpha: Float = 1f
 
 /** The egg a member of staff hatches from: one of twelve patterns. */
 fun eggOf(species: String): String = "egg_" + when (species) {
-    "secretary" -> 10; "courier" -> 1; "archivist" -> 8; "clockmaker" -> 5; "accountant" -> 3; "watchman" -> 7
+    "secretary" -> 10; "courier" -> 1; "archivist" -> 8; "clockmaker" -> 5; "accountant" -> 3; "watchman" -> 7; "nightguard" -> 4
     "inky", "carbon", "blotter" -> 4; "clip" -> 3; "stamp", "eraser" -> 2; "folder", "ledger" -> 0; "memo", "pin" -> 6; "seal" -> 8
     "twine" -> 7; "abacus", "ruler" -> 5; "telegram", "envelope" -> 1; "coffee" -> 9; else -> 10
 }

@@ -35,6 +35,9 @@ data class Folder(
     val tagList: List<String> get() = tagsOf(tags)
 }
 
+/** People as typed («Петров, бухгалтерия; Аня») into a clean list (#29). */
+fun peopleOf(s: String): List<String> = s.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+
 /** Tags as typed («Клиенты, #продвижение ,клиенты») into a clean list: trimmed, no «#», no repeats whatever the case. */
 fun tagsOf(s: String): List<String> = s.split(',', ';', '\n').map { it.trim().trimStart('#').trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
 
@@ -101,6 +104,10 @@ data class Task(
 ) {
     val open get() = done == 0L
     val tagList: List<String> get() = tagsOf(tags)
+    /** Whose answers it waits for (#29): several people, comma-separated in [waitFor]. */
+    val people: List<String> get() = peopleOf(waitFor)
+    /** Where or how it gets done (#26): several, comma-separated in [context]. */
+    val contexts: List<String> get() = context.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
     val trip get() = kind == 1
     val dated get() = day > 0
     /**

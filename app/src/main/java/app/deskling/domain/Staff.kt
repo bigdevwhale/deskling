@@ -1,7 +1,7 @@
 package app.deskling.domain
 
 /**
- * The office staff. Six posts with their own work (the Secretary is there from the first day, the others hatch
+ * The office staff. Seven posts with their own work (the Secretary is there from the first day, the others hatch
  * when their kind of work first comes up) and eighteen clerks, one per project folder.
  */
 class Kind(val id: String, val ru: String, val en: String, val color: Long, val nameRu: String, val nameEn: String,
@@ -39,10 +39,16 @@ object Staff {
             "Вылупляется на первой пятничной планёрке. Растёт от планёрок и новых печатей.",
             "Hatches at the first Friday review. Grows with reviews and new stamps.", true),
         Kind("watchman", "Сторож", "Watchman", 0x4A4F7A, "Ключник", "Keys",
-            "Запирает контору в конце рабочего дня и отправляет тебя домой. Ночью не спит только он.",
-            "Locks up at the end of the working day and sends you home. At night he's the only one awake.",
+            "Запирает контору в конце рабочего дня и отправляет тебя домой.",
+            "Locks up at the end of the working day and sends you home.",
             "Вылупляется в первый вечер, когда ты закончишь работу вовремя. Растёт от таких вечеров и от свободных выходных.",
             "Hatches the first evening you stop work on time. Grows with those evenings and with free weekends.", true),
+        // #28: the grumpy one, on duty when you work late or at the weekend
+        Kind("nightguard", "Ночной сторож", "Night guard", 0x6A5A78, "Бурчун", "Grumble",
+            "Дежурит, когда все нормальные люди отдыхают: поздно вечером и в выходные. Ворчит, но чай заварит.",
+            "On duty when sensible folk rest: late evenings and weekends. Grumbles, but makes the tea.",
+            "Вылупляется, когда ты впервые поработаешь после закрытия или в выходной. Растёт от каждой переработки – и ворчит всё громче.",
+            "Hatches the first time you work after closing or on a day off. Grows with every bit of overtime – and grumbles louder.", true),
     )
 
     private fun clerk(id: String, ru: String, en: String, c: Long, aboutRu: String, aboutEn: String) =
@@ -80,6 +86,8 @@ object Staff {
 /** The standard contexts of where or how a task gets done (GTD); users may add their own words. */
 object Contexts {
     val std = listOf("calls", "computer", "errands", "office")
+    /** Several contexts as one line: «звонки, в городе» (#26). */
+    fun titles(s: String) = s.split(',').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ") { title(it) }
     fun title(id: String) = when (id) {
         "calls" -> tr("звонки", "calls"); "computer" -> tr("компьютер", "computer"); "errands" -> tr("в городе", "errands"); "office" -> tr("в офисе", "office")
         else -> id

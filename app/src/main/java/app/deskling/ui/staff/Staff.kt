@@ -213,7 +213,7 @@ private fun Report(b: Book, nav: Nav) {
         inMonth.groupBy { it.folderId }.entries.sortedByDescending { it.value.size }.take(6).forEach { (fid, l) ->
             val f = b.folderById[fid]
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (f != null) Mini(f.species, 28.dp) else Mini("secretary", 28.dp)
+                if (f != null) Mini(f.species, 28.dp, shiny = f.shiny) else Mini("secretary", 28.dp, shiny = "secretary" in b.s.shiny)
                 Text(f?.title ?: tr("Без папки", "No folder"), style = T.smallB, modifier = Modifier.padding(start = 6.dp).width(110.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Strip(l.size.toFloat() / inMonth.size, f?.let { Color(0xFF000000 or it.color) } ?: C.mute, Modifier.weight(1f))
                 Text("  ${l.size}", style = T.smallB)
@@ -256,7 +256,7 @@ fun MemberPage(key: String, b: Book, nav: Nav) {
         if (m.hatched) Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             (0..5).forEach { f ->
                 Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(6.dp)).background(if (f == frame) C.accSoft else C.card2).tap { frame = if (frame == f) -1 else f }, contentAlignment = Alignment.Center) {
-                    Mini(m.kind.id, 40.dp, frame = f)
+                    Mini(m.kind.id, 40.dp, frame = f, shiny = m.shiny)
                 }
             }
         }

@@ -21,7 +21,7 @@ object Quests {
         Quest("inbox0", false, "Разбери входящие до нуля", "Get the inbox to zero", 6) { b, _ -> b.inbox.isEmpty() && (b.today in b.s.briefs || b.tasks.any { dayOf(it.created) == b.today }) },
         Quest("hot", false, "Закрой дело из лотка «Горит»", "Close a task from the «On fire» tray", 6, fits = { b -> b.tray(Tray.HOT).isNotEmpty() || b.doneToday.any { b.hot(it) } }) { b, l -> l.any { b.hot(it) } },
         Quest("estimate", false, "Оцени время двух новых дел", "Estimate the time of two new tasks", 4) { b, _ -> b.tasks.count { dayOf(it.created) == b.today && it.estimate > 0 } >= 2 },
-        Quest("call", false, "Сделай звонок из списка «звонки»", "Make a call from the «calls» list", 5, fits = { b -> b.open.any { it.context == "calls" } }) { _, l -> l.any { it.context == "calls" } },
+        Quest("call", false, "Сделай звонок из списка «звонки»", "Make a call from the «calls» list", 5, fits = { b -> b.open.any { "calls" in it.contexts } }) { _, l -> l.any { "calls" in it.contexts } },
         Quest("old", false, "Закрой дело, которое ждёт больше недели", "Close a task that's waited over a week", 6, fits = { b -> b.open.any { b.today - dayOf(it.created) >= 7 } }) { b, l -> l.any { b.today - dayOf(it.created) >= 7 } },
         Quest("ontime", false, "Закончи работу вовремя", "Stop work on time", 6, fits = { it.workday(it.today) }) { b, _ -> b.today in b.onTime },
         Quest("plan", false, "Запланируй что-нибудь на завтра", "Plan something for tomorrow", 4) { b, _ -> b.open.any { it.day == b.today + 1 } },

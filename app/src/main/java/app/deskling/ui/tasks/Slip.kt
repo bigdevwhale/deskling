@@ -77,9 +77,9 @@ fun meta(b: Book, t: Task, showDay: Boolean = true): String = buildList {
     if (t.deadline > 0) add(tr("до ", "by ") + if (t.deadline == b.today) tr("сегодня", "today") else fmtDayShort(t.deadline))
     if (t.shelf > b.today) add(tr("отложено до ", "put off till ") + monthName(LocalDate.ofEpochDay(t.shelf).monthValue, false).let { if (LocalDate.ofEpochDay(t.shelf).dayOfMonth == 1) it else fmtDayShort(t.shelf) })
     if (b.returned(t)) add(tr("вернулось из отложенного", "back from put-off"))
-    if (t.waitFor.isNotBlank()) add(tr("ждём: ", "waiting: ") + t.waitFor)
-    if (t.context.isNotEmpty()) add("@" + Contexts.title(t.context))
-    if (t.estimate > 0) add("≈" + minsShort(t.estimate))
+    if (t.waitFor.isNotBlank()) add(tr("ждём: ", "waiting: ") + t.people.joinToString(", "))
+    t.contexts.forEach { add("@" + Contexts.title(it)) }
+    if (!b.guessed(t)) add("≈" + minsShort(b.est(t)))
     b.folderOf(t)?.let { add(it.title) }
     if (t.repeat.isNotEmpty()) add("↻")
     if (t.items.isNotEmpty()) add("☑ ${t.items.count { it.second }}/${t.items.size}")
@@ -90,6 +90,8 @@ fun contextIcon(ctx: String): String? = when (ctx) { "calls" -> "ic_phone"; "com
 
 /** The clerk who minds a task: its folder's, or the Secretary for loose ones. */
 fun clerkOf(b: Book, t: Task): String = b.folderOf(t)?.species ?: "secretary"
+/** The clerk of [t]'s folder wears the shine ink (#31), or the Secretary does for a loose task. */
+fun clerkShiny(b: Book, t: Task): Boolean = b.folderOf(t)?.shiny ?: ("secretary" in b.s.shiny)
 
 /**
  * A task as a slip with its clerk: the creature of its folder (the Secretary for loose ones) sits on the left on a spot of the folder's colour,
@@ -139,7 +141,7 @@ fun Slip(b: Book, t: Task, modifier: Modifier = Modifier, compact: Boolean = fal
         // the clerk on a spot of the folder's colour
         val sz = if (compact) 38.dp else 46.dp
         Box(Modifier.size(sz).clip(CircleShape).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) {
-            Mini(clerkOf(b, t), sz * .92f, frame = if (stamp.value > .3f || done) 4 else if (overdue) 1 else 2)
+            Mini(clerkOf(b, t), sz * .92f, shiny = clerkShiny(b, t), frame = if (stamp.value > .3f || done) 4 else if (overdue) 1 else 2)
             if (t.frog == b.today && t.open) Pic("ic_frog", sz * .42f, Modifier.align(Alignment.BottomEnd))
             if (t.trip) Pic("ic_suitcase", sz * .42f, Modifier.align(Alignment.BottomEnd))
         }
@@ -177,8 +179,8 @@ fun Things(b: Book, t: Task, showDay: Boolean, overdue: Boolean) {
         if (t.trip && t.until > t.day) Text("${fmtDayShort(t.day)}–${fmtDayShort(t.until)}", style = T.smallB.copy(color = mute))
         else if (showDay && t.day > 0 && t.day != b.today && !overdue) Text(when (t.day - b.today) { 1L -> tr("завтра", "tomorrow"); else -> fmtDayShort(t.day) }, style = T.smallB.copy(color = mute))
         if (t.time >= 0) Text(hm(t.time), style = T.smallB.copy(color = C.ink))
-        contextIcon(t.context)?.let { Pic(it, 16.dp) } ?: if (t.context.isNotEmpty()) Text("@" + Contexts.title(t.context), style = T.small) else Unit
-        if (t.estimate > 0) Text("≈" + minsShort(t.estimate), style = T.small)
+        t.contexts.forEach { k -> contextIcon(k)?.let { Pic(it, 16.dp) } ?: Text("@" + Contexts.title(k), style = T.small) }
+        if (!b.guessed(t)) Text("≈" + minsShort(b.est(t)), style = T.small)
         t.tagList.take(2).forEach { Text("#$it", style = T.smallB.copy(color = C.acc), maxLines = 1) }
         if (t.deadline > 0 && !overdue) Text(tr("до ", "by ") + if (t.deadline == b.today) tr("сегодня", "today") else fmtDayShort(t.deadline), style = T.small.copy(color = if (t.deadline - b.today <= 1) C.bad else mute))
         if (t.waitFor.isNotBlank()) Text(tr("ждём: ", "waiting: ") + t.waitFor, style = T.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -217,7 +219,7 @@ fun NowCard(b: Book, t: Task, onOpen: () -> Unit) {
     Row(Modifier.fillMaxWidth().drawBehind { drawRoundRect(C.shadow, Offset(0f, 2.dp.toPx()), size, CornerRadius(14.dp.toPx())) }
         .clip(RoundedCornerShape(14.dp)).background(C.card).tap(onOpen), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(width = 96.dp, height = 104.dp).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) {
-            app.deskling.ui.art.Creature(clerkOf(b, t), 3, 92.dp)
+            app.deskling.ui.art.Creature(clerkOf(b, t), 3, 92.dp, shiny = clerkShiny(b, t))
             if (t.frog == b.today) Pic("ic_frog", 30.dp, Modifier.align(Alignment.TopStart).padding(4.dp))
         }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp)) {

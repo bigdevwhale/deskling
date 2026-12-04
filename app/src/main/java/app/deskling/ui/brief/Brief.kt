@@ -75,6 +75,7 @@ import app.deskling.ui.tasks.DatePick
 import app.deskling.ui.tasks.Pill
 import app.deskling.ui.tasks.Things
 import app.deskling.ui.tasks.clerkOf
+import app.deskling.ui.tasks.clerkShiny
 import app.deskling.ui.theme.C
 import app.deskling.ui.theme.Serif
 import app.deskling.ui.theme.T
@@ -131,7 +132,7 @@ private fun Paper(b: Book, t: Task) {
         .clip(RoundedCornerShape(18.dp)).background(C.card).drawBehind { drawRect(tint, Offset.Zero, Size(size.width, 6.dp.toPx())) }
         .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Mini(clerkOf(b, t), 26.dp)
+            Mini(clerkOf(b, t), 26.dp, shiny = clerkShiny(b, t))
             Text(f?.title ?: tr("Без папки", "No folder"), style = T.smallB.copy(color = tint), modifier = Modifier.padding(start = 6.dp))
         }
         Text(t.title, style = T.title.copy(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 27.sp), maxLines = 3, overflow = TextOverflow.Ellipsis,
@@ -202,7 +203,7 @@ private fun PickTiles(b: Book, list: List<Task>, isOn: (Task) -> Boolean, mark: 
                 Box(Modifier.weight(1f)) {
                     Column(Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(16.dp)).background(if (on) C.okSoft else C.card)
                         .border(if (on) 2.dp else 0.dp, if (on) C.ok else Color.Transparent, RoundedCornerShape(16.dp)).tap { onTap(t) }.padding(10.dp)) {
-                        Box(Modifier.size(40.dp).clip(CircleShape).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) { Mini(clerkOf(b, t), 38.dp) }
+                        Box(Modifier.size(40.dp).clip(CircleShape).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) { Mini(clerkOf(b, t), 38.dp, shiny = clerkShiny(b, t)) }
                         Text(t.title, style = T.smallB, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                     }
                     if (on) Pic(mark, 34.dp, Modifier.align(Alignment.TopEnd).padding(6.dp))
@@ -283,7 +284,7 @@ private fun Inbox(b: Book, onEnd: () -> Unit) {
                 val tint = Color(0xFF000000 or f.color)
                 Row(Modifier.clip(RoundedCornerShape(50)).background(if (on) tint.copy(alpha = .2f) else C.card).border(if (on) 1.5.dp else 0.dp, if (on) tint else Color.Transparent, RoundedCornerShape(50))
                     .tap { go { saveTask(t.copy(folderId = if (on) 0 else f.id)) } }.padding(start = 3.dp, end = 10.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Mini(f.species, 24.dp); Text(" " + f.title, style = T.smallB, maxLines = 1)
+                    Mini(f.species, 24.dp, shiny = f.shiny); Text(" " + f.title, style = T.smallB, maxLines = 1)
                 }
             }
         }
@@ -354,7 +355,7 @@ private fun Plan(b: Book, nav: Nav, onNext: () -> Unit) {
                 val tint = b.folderOf(t)?.let { Color(0xFF000000 or it.color) } ?: C.acc
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.card).tap { nav.push(Screen.TaskEdit(t.id)) }.padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(34.dp).clip(CircleShape).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) { Mini(clerkOf(b, t), 32.dp) }
+                    Box(Modifier.size(34.dp).clip(CircleShape).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) { Mini(clerkOf(b, t), 32.dp, shiny = clerkShiny(b, t)) }
                     Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                         Text(t.title, style = T.smallB, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val today = if (t in sh.tasks && !t.trip) b.load(t, b.today) else 0
@@ -493,7 +494,7 @@ private fun Week(b: Book, onNext: () -> Unit) {
         byF.forEach { (fid, l) ->
             val f = b.folderById[fid]
             Column(Modifier.width(84.dp).clip(RoundedCornerShape(16.dp)).background(C.card).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Creature(f?.species ?: "secretary", 2, 52.dp)
+                Creature(f?.species ?: "secretary", 2, 52.dp, shiny = f?.shiny ?: false)
                 Text(f?.title ?: tr("Без папки", "No folder"), style = T.tiny.copy(color = C.ink), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 6.dp))
                 Text(app.deskling.domain.count(l.size, "дело", "дела", "дел", "done", "done"), style = T.smallB)
                 spent.filter { it.folderId == fid }.sumOf { b.mins(it) }.takeIf { it > 0 }?.let { m ->

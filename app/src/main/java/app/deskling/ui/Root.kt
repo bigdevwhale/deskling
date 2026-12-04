@@ -99,6 +99,10 @@ class Nav {
     var view by mutableIntStateOf(0)
     /** The board's folder, 0 = all. */
     var boardFolder by mutableStateOf(0L)
+    /** The folder picked on the lists of «Дела», −1 = all (#19: a task jotted down there goes into it). */
+    var listFolder by mutableStateOf(-1L)
+    /** The folder a new task starts in: the one in sight on «Дела». */
+    val addFolder: Long get() = when { tab != 1 -> 0L; view == 0 && listFolder > 0 -> listFolder; view == 2 -> boardFolder; else -> 0L }
     val stack = mutableStateListOf<Screen>()
     /** The capture sheet, with text to start from. */
     var capture by mutableStateOf<String?>(null)
@@ -164,9 +168,11 @@ fun Root(s: Settings) {
             if (nav.tab == 1 || nav.tab == 3) app.deskling.ui.time.TimerBar(b, nav)
             // the one way to write something down, always in the same place
             if (nav.tab < 2) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).shadow(4.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
-                .background(C.card).clickable { nav.push(Screen.TaskEdit()) }.padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                .background(C.card).clickable { nav.push(Screen.TaskEdit(folder = nav.addFolder)) }.padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(28.dp).clip(CircleShape).background(C.stamp), contentAlignment = Alignment.Center) { Icon(Icons.PLUS, Color.White, 18.dp) }
-                Text(tr("Записать дело…", "Jot down a task…"), style = T.body.copy(color = C.mute), modifier = Modifier.padding(start = 12.dp))
+                val into = b.folderById[nav.addFolder]?.title
+                Text(if (into != null) tr("Записать дело в папку $into…", "Jot down a task in $into…") else tr("Записать дело…", "Jot down a task…"), style = T.body.copy(color = C.mute),
+                    modifier = Modifier.padding(start = 12.dp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             Dock(nav.tab, b.inbox.size, b.running != null) { nav.tab = it }
         }

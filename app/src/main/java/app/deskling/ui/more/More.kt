@@ -209,7 +209,7 @@ fun SettingsPage(b: Book, nav: Nav) {
             Text(tr("Где или с кем делается дело: «дача», «с шефом», «в машине».", "Where or with whom: «at the cottage», «with the boss», «in the car»."), style = T.small)
             Field(w, { w = it }, tr("дача", "cottage"), Modifier.fillMaxWidth().padding(top = 10.dp), autoFocus = true)
             Spacer(Modifier.height(12.dp))
-            Btn(tr("Добавить", "Add"), Modifier.fillMaxWidth(), enabled = w.isNotBlank()) { val k = w.trim().lowercase().removePrefix("@"); ctxAdd = false; c.write { settings.update { it.copy(contexts = (it.contexts + k).distinct()) } } }
+            Btn(tr("Добавить", "Add"), Modifier.fillMaxWidth(), enabled = w.isNotBlank()) { val k = w.trim().lowercase().removePrefix("@").replace(",", " ").trim(); ctxAdd = false; c.write { settings.update { it.copy(contexts = (it.contexts + k).distinct()) } } }
         }
     }
 }

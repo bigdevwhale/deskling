@@ -28,6 +28,11 @@ POSTS = {
         "a tall-eared sleepy night creature with dusky indigo fur, big gentle eyes, a long scarf, a ring of big brass keys on its belt, "
         "a soft round body",
         "holding up a glowing oil lantern and a ring of keys, ready to lock up"),
+    # #28: the grumpy one who stays when you work late or at the weekend
+    "nightguard": ("Ночной сторож", "Night guard", 0x6A5A78,
+        "a stocky grumpy old night creature with shaggy charcoal-grey fur with a plum tint, bushy frowning eyebrows, a droopy walrus moustache of fur, "
+        "small round ears, a thick knitted grey sweater with patched elbows, a peaked watchman's cap, a big enamel mug of tea",
+        "grumbling on a night round, holding a lit candle lantern and the enamel mug of tea, frowning, eyebrows down"),
 }
 
 # Clerks: one per project folder.

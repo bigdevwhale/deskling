@@ -188,7 +188,7 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
     /** Days off (a weekend, a holiday) lie between today and the next working day. */
     val restAhead: Boolean get() = nextWorkday() > today + 1
     /** How long a task takes: its estimate, or what its steps say together, or the usual guess. */
-    fun est(t: Task) = if (t.estimate > 0) t.estimate else t.steps.sumOf { it.min }.takeIf { it > 0 } ?: r.guess
+    fun est(t: Task): Int { val sum = t.steps.sumOf { it.min }; return if (t.estimate > 0) maxOf(t.estimate, sum) else sum.takeIf { it > 0 } ?: r.guess }
     /** Minutes for each step (#21): its own, or an even share of what is left of the task's time after the steps that have their own. */
     fun stepMins(t: Task): Map<String, Int> {
         val st = t.steps
@@ -300,11 +300,16 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
     }
     fun frogEaten(t: Task) = t.frog > 0 && t.doneDay == t.frog
     val frogs = done.count { frogEaten(it) }
-    val calls = done.count { it.context == "calls" }
+    val calls = done.count { "calls" in it.contexts }
     val early = done.count { minuteOf(it.done) < 10 * 60 }
     val big = done.count { it.estimate >= 120 }
     val tripsDone = done.count { it.trip }
     val delegatedDone = done.count { it.waitFor.isNotBlank() }
+    /** Overtime (#28): after closing on a working day, or on a day off. */
+    private fun late(ms: Long): Boolean = !workday(dayOf(ms)) || minuteOf(ms) >= r.close
+    val overDone: Int = done.count { it.done > 0 && late(it.done) }
+    /** Right now is overtime and something is being done: the stopwatch runs, or a task was just stamped. */
+    val overtimeNow: Boolean get() = (!workday(today) || nowMin >= r.close) && (running != null || doneToday.any { late(it.done) })
     val archiveDone = done.count { it.shelf > 0 || it.someday }
     val estimated = done.count { it.estimate > 0 }
     val foldersClosed = folders.count { it.closed > 0 }
@@ -329,6 +334,7 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
     fun spentOn(t: Task) = spents.filter { it.taskId == t.id }.sumOf { mins(it) }
     fun spentIn(from: Long, to: Long) = spents.filter { dayOfSpent(it) in from..to }
     val trackedMin: Int by lazy { spents.sumOf { mins(it) } }
+    private val overMin: Int by lazy { spents.filter { late(it.start) }.sumOf { mins(it) } }
     private val folderMin: Map<Long, Int> by lazy { spents.groupBy { it.folderId }.mapValues { (_, l) -> l.sumOf { mins(it) } } }
     /** The stages already used for a client, the latest first; [folder] 0 – all. */
     fun phases(folder: Long): List<String> = spents.filter { (folder == 0L || it.folderId == folder) && it.phase.isNotBlank() }
@@ -345,6 +351,7 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
         "clockmaker" -> honest.size * 30 + estimated * 3 + trackedMin / 10 to (tasks.any { it.estimate > 0 } || spents.isNotEmpty())
         "accountant" -> s.reviews.size * 60 + stampsEarned * 8 to s.reviews.isNotEmpty()
         "watchman" -> onTime.size * 20 + freeWeekends * 15 to onTime.isNotEmpty()
+        "nightguard" -> overDone * 12 + overMin / 6 to (overDone > 0 || overMin > 0)
         else -> 0 to false
     }
 
@@ -373,6 +380,8 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
     val night get() = nowMin >= r.close + 60 || nowMin < r.open - 60 || !workday(today) && nowMin >= 21 * 60
     fun mood(m: Member): Mood {
         if (m.kind.id == "watchman") return if (night || nowMin >= r.close) Mood.WORKING else Mood.CALM
+        // the night guard sleeps by day and is on his round after closing and at the weekend
+        if (m.kind.id == "nightguard") return if (night || nowMin >= r.close || !workday(today)) Mood.WORKING else Mood.ASLEEP
         val f = m.folder
         // the one whose client is on the clock is at work, whatever the hour
         running?.let { r -> if ((f != null && r.folderId == f.id) || (f == null && m.kind.id == "clockmaker")) return Mood.WORKING }

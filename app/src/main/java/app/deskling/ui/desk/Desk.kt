@@ -213,7 +213,7 @@ private fun TrayBox(b: Book, tray: Tray, d: Drag, drop: (Task, Any?) -> Unit, mo
             list.forEachIndexed { i, t ->
                 Row(Modifier.fillMaxWidth().dragSource(d, t, drop).clip(RoundedCornerShape(8.dp)).background(if (b.overdue(t)) C.bad.copy(alpha = .1f) else C.card).tap { onClick() }
                     .padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    app.deskling.ui.art.Mini(app.deskling.ui.tasks.clerkOf(b, t), 28.dp)
+                    app.deskling.ui.art.Mini(app.deskling.ui.tasks.clerkOf(b, t), 28.dp, shiny = app.deskling.ui.tasks.clerkShiny(b, t))
                     Text(t.title, style = T.small.copy(color = C.ink, fontSize = 13.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
                 }
             }
@@ -305,7 +305,7 @@ private fun Card(b: Book, t: Task, col: Int, modifier: Modifier, onOpen: () -> U
     Column(modifier.fillMaxWidth().rotate(((t.id % 5) - 2) * .6f).drawBehind { drawRoundRect(Color(0x33000000), Offset(2f, 3f), size, CornerRadius(3f)) }
         .clip(RoundedCornerShape(3.dp)).background(if (col == 2) Color(0xFFEFE8D8) else Color(0xFFFFFBEF)).tap(onOpen)) {
         Row(Modifier.fillMaxWidth().padding(top = 4.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            app.deskling.ui.art.Mini(app.deskling.ui.tasks.clerkOf(b, t), 26.dp)
+            app.deskling.ui.art.Mini(app.deskling.ui.tasks.clerkOf(b, t), 26.dp, shiny = app.deskling.ui.tasks.clerkShiny(b, t))
             Spacer(Modifier.weight(1f))
             Box(Modifier.size(8.dp).clip(CircleShape).background(pin))
         }

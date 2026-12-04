@@ -283,7 +283,7 @@ fun Office(b: Book, modifier: Modifier = Modifier, onMember: (Member) -> Unit = 
             b.onStage.take(Room.spots.size).mapIndexed { i, m -> i to m }.sortedBy { Room.spots[it.first].y }.forEach { (i, m) ->
                 val sp = Room.spots[i]
                 val size = w * sp.size * stageScale(m.stage)
-                val mood = if (dark && m.kind.id != "watchman") Mood.ASLEEP else b.mood(m)
+                val mood = if (dark && m.kind.id != "watchman" && m.kind.id != "nightguard") Mood.ASLEEP else b.mood(m)
                 val up = if (i == hopper) hop.value * size * .12f else 0f
                 val mod = Modifier.offset((w * sp.x - size / 2).dp, (h * sp.y - size - up).dp).tap { onMember(m) }
                 Box(mod.size(size.dp)) {

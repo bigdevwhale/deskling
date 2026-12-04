@@ -6,6 +6,25 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.5.0] - 2026-12-04
+
+### Added
+- **The Night guard (#28):** a new post. Grumble wakes after closing time, on days off and at night, grows on overtime and grumbles while you work late.
+- **Several people to wait for (#29)** and **several contexts on one task (#26).**
+- **Time by steps (#27):** with no estimate of its own, a task takes the sum of its steps' minutes.
+
+### Fixed
+- **Shine ink looks the same everywhere (#31):** in the office, on task cards, folder filters and every small avatar, with richer colours.
+- **A new task lands in the open folder (#19)** when jotted down from a folder's list.
+
+<!-- tg
+Новый сотрудник – Ночной сторож Бурчун: просыпается после работы, в выходные и ночью и ворчит на переработки
+В деле можно ждать ответа сразу от нескольких людей и выбрать несколько контекстов
+Если у дела нет своей оценки, время считается по пунктам
+Чернила блеска одинаково видны везде: в конторе, на карточках дел и в фильтрах папок
+Дело, записанное из открытой папки, сразу попадает в эту папку
+-->
+
 ## [1.4.1] - 2026-12-02
 
 ### Fixed

@@ -235,7 +235,7 @@ private fun Preview(b: Book, d: app.deskling.domain.Draft, oFolder: Long?) {
         if (d.deadline > 0) add(tr("срок до ", "due ") + fmtDayShort(d.deadline))
         if (d.estimate > 0) add("≈ " + minsShort(d.estimate))
         if (d.repeat.isNotEmpty()) add(repeatName(d.repeat))
-        if (d.context.isNotEmpty()) add(Contexts.title(d.context))
+        if (d.context.isNotEmpty()) add(Contexts.titles(d.context))
         if (d.important) add(tr("важное", "important"))
         if (folder == null && d.folder.isNotBlank()) add(tr("новая папка «${d.folder}»", "new folder «${d.folder}»"))
     }
@@ -249,7 +249,7 @@ private fun Preview(b: Book, d: app.deskling.domain.Draft, oFolder: Long?) {
     }
     Row(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(14.dp)).background(C.card).drawBehind { drawRect(tint, Offset.Zero, Size(5.dp.toPx(), size.height)) }
         .padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Mini(folder?.species ?: "secretary", 36.dp)
+        Mini(folder?.species ?: "secretary", 36.dp, shiny = folder?.shiny ?: ("secretary" in b.s.shiny))
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
             Text(d.title, style = T.bodyB, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (parts.isNotEmpty()) Text(parts.joinToString(" · "), style = T.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -269,7 +269,7 @@ private fun Plainly(b: Book, d: app.deskling.domain.Draft) {
         if (d.someday) add(tr("когда-нибудь", "someday"))
         if (d.repeat.isNotEmpty()) add(repeatName(d.repeat))
         if (d.waitFor.isNotBlank()) add(tr("жду ответа: ", "waiting for: ") + d.waitFor)
-        if (d.context.isNotEmpty()) add("@" + Contexts.title(d.context))
+        if (d.context.isNotEmpty()) add("@" + Contexts.titles(d.context))
     }
     val where = when {
         d.shelf > 0 || d.someday -> tr("в «Отложено»", "to «Put off»")
@@ -294,7 +294,7 @@ private fun FolderList(b: Book, sel: Long, onPick: (Long) -> Unit) {
     b.folders.filter { it.closed == 0L || it.id == sel }.forEach { f ->
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (sel == f.id) Color(0xFF000000 or f.color).copy(alpha = .18f) else Color.Transparent)
             .tap { onPick(f.id) }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Mini(f.species, 28.dp)
+            Mini(f.species, 28.dp, shiny = f.shiny)
             Text(f.title, style = T.bodyB, modifier = Modifier.padding(start = 10.dp).weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Box(Modifier.size(12.dp).clip(CircleShape).background(Color(0xFF000000 or f.color)))
         }
@@ -462,8 +462,11 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                                     tr("Без даты – выбрать день", "No date – pick a day")) { sheet = "when" }
                                 if (!t.trip) Ask(Tray.of(t).prop, tr("Насколько важно", "How important"), trayPlain(Tray.of(t)), t.urgent || t.important,
                                     when (Tray.of(t)) { Tray.HOT -> C.bad; Tray.MAIN -> C.gold; Tray.PASS -> C.blue; else -> C.mute }, trayPlain(Tray.BIN)) { sheet = "tray" }
-                                Ask("ic_hourglass", tr("Сколько займёт", "How long"), if (t.estimate > 0) "≈ " + mins(t.estimate) else "", t.estimate > 0, C.acc,
-                                    tr("Не знаю – прикинуть", "Not sure – guess")) { sheet = "est" }
+                                // the steps' own minutes add up (#27): the task takes at least their sum
+                                val stepSum = stepMins.values.sum()
+                                val eff = if (t.estimate > 0) maxOf(t.estimate, stepSum) else stepSum
+                                Ask("ic_hourglass", tr("Сколько займёт", "How long"), if (eff > 0) "≈ " + mins(eff) + (if (stepSum > 0 && stepSum >= t.estimate) tr(" – по пунктам", " – the steps added up") else "") else "",
+                                    eff > 0, C.acc, tr("Не знаю – прикинуть", "Not sure – guess")) { sheet = "est" }
                                 // tags: in sight once any are in use; the folder's come by themselves
                                 if (b.allTags.isNotEmpty() || t.tags.isNotBlank() || more) {
                                     val inherited = b.folderById[t.folderId]?.tagList.orEmpty().filter { f -> t.tagList.none { it.equals(f, true) } }
@@ -474,7 +477,7 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                                     tr("Не напоминать", "No reminder")) { sheet = "remind" }
                                 extra.filter { it.second || more }.forEach { (k, on, _) ->
                                     when (k) {
-                                        "ctx" -> Ask(contextIcon(t.context) ?: "ic_phone", tr("Где или как делать", "Where or how"), Contexts.title(t.context).replaceFirstChar { it.uppercase() }, on, C.acc,
+                                        "ctx" -> Ask(t.contexts.firstNotNullOfOrNull { contextIcon(it) } ?: "ic_phone", tr("Где или как делать", "Where or how"), Contexts.titles(t.context).replaceFirstChar { it.uppercase() }, on, C.acc,
                                             tr("Где угодно", "Anywhere")) { sheet = "ctx" }
                                         "tags" -> {}
                                         "wait" -> Ask("ic_envelope", tr("Жду ответа от", "Waiting for"), t.waitFor, on, C.blue, tr("Ни от кого", "Nobody")) { sheet = "wait" }
@@ -524,7 +527,7 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                     }
                 }
                 // the clerk, looking over the card's edge
-                Creature(clerkOf(b, t), if (!t.open || press.value > .3f) 4 else if (b.overdue(t)) 1 else 3, 112.dp, Modifier.align(Alignment.TopEnd).padding(end = 6.dp, top = 2.dp))
+                Creature(clerkOf(b, t), if (!t.open || press.value > .3f) 4 else if (b.overdue(t)) 1 else 3, 112.dp, Modifier.align(Alignment.TopEnd).padding(end = 6.dp, top = 2.dp), shiny = clerkShiny(b, t))
             }
             Spacer(Modifier.height(16.dp))
         }
@@ -612,30 +615,47 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
         "est" -> Sheet({ sheet = null }) {
             Text(tr("Сколько займёт?", "How long will it take?"), style = T.title)
             Text(tr("Это нужно Табелю: так видно, влезает ли день.", "The timesheet needs it to see whether the day fits."), style = T.small)
+            val stepSum = stepMins.values.sum()
+            if (stepSum > 0) Text(tr("Пункты вместе: ${mins(stepSum)}. Меньше суммы пунктов дело не займёт – её и посчитаю, если оценка меньше.",
+                "The steps together: ${mins(stepSum)}. The task can't take less – I'll count their sum if the estimate is smaller."), style = T.small.copy(color = C.acc), modifier = Modifier.padding(top = 4.dp))
             FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                EstTile(0, tr("не знаю", "not sure"), t.estimate == 0) { t = t.copy(estimate = 0); sheet = null }
+                EstTile(0, if (stepSum > 0) tr("по пунктам", "by the steps") else tr("не знаю", "not sure"), t.estimate == 0) { t = t.copy(estimate = 0); sheet = null }
                 ESTIMATES.forEach { m -> EstTile(m, minsShort(m), t.estimate == m) { t = t.copy(estimate = m); sheet = null } }
             }
         }
         "ctx" -> Sheet({ sheet = null }) {
             Text(tr("Где или как", "Where or how"), style = T.title)
-            Text(tr("По этим меткам в «Делах» можно отобрать, например, все звонки.", "In «Tasks» these let you pick out, say, all the calls."), style = T.small)
+            Text(tr("По этим меткам в «Делах» можно отобрать, например, все звонки. Можно выбрать несколько.", "In «Tasks» these let you pick out, say, all the calls. Pick as many as fit."), style = T.small)
             FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Pill(tr("неважно", "anywhere"), t.context.isEmpty()) { t = t.copy(context = ""); sheet = null }
-                (Contexts.std + b.s.contexts).distinct().forEach { k -> Pill(Contexts.title(k), t.context == k, icon = contextIcon(k) ?: "ic_desk") { t = t.copy(context = k); sheet = null } }
+                (Contexts.std + b.s.contexts).distinct().forEach { k -> Pill(Contexts.title(k), k in t.contexts, icon = contextIcon(k) ?: "ic_desk") {
+                    t = t.copy(context = (if (k in t.contexts) t.contexts - k else t.contexts + k).joinToString(",")) } }
             }
+            Btn(tr("Готово", "Done"), Modifier.fillMaxWidth().padding(top = 14.dp)) { sheet = null }
         }
         "wait" -> Sheet({ sheet = null }) {
-            var w by remember { mutableStateOf(t.waitFor) }
+            // several people (#29): a task in parts may wait for different people's answers
+            val people = remember { mutableStateListOf<String>().apply { addAll(t.people) } }
+            var w by remember { mutableStateOf("") }
+            fun add() { app.deskling.data.peopleOf(w).forEach { p -> if (people.none { it.equals(p, true) }) people += p }; w = "" }
             Text(tr("Поручено или жду ответа", "Handed off or waiting"), style = T.title)
-            Text(tr("Кому поручил{|а} это дело или чей ответ ждёшь. Напомню на пятничной планёрке.", "Who you handed it to, or whose answer you wait for. I will bring it up on Friday.").let { app.deskling.domain.Say.g(it) }, style = T.small)
-            Field(w, { w = it }, tr("От кого: Петров, бухгалтерия…", "Who: Peters, accounts…"), Modifier.fillMaxWidth().padding(top = 10.dp), autoFocus = true)
-            val known = b.tasks.map { it.waitFor.trim() }.filter { it.isNotEmpty() }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }.take(8)
+            Text(tr("Кому поручил{|а} это дело или чей ответ ждёшь – можно нескольких, например по разным пунктам. Напомню на пятничной планёрке.",
+                "Who you handed it to, or whose answers you wait for – several if need be, say for different steps. I will bring it up on Friday.").let { app.deskling.domain.Say.g(it) }, style = T.small)
+            if (people.isNotEmpty()) FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                people.toList().forEach { p -> Pill("$p  ×", true, C.blue) { people.remove(p) } }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Field(w, { w = it }, if (people.isEmpty()) tr("От кого: Петров, бухгалтерия…", "Who: Peters, accounts…") else tr("Ещё кто-то?", "Anyone else?"), Modifier.weight(1f),
+                    autoFocus = people.isEmpty(), onDone = { add() })
+                Btn("+", Modifier.padding(start = 8.dp), enabled = w.isNotBlank(), small = true) { add() }
+            }
+            val known = b.tasks.flatMap { it.people }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
+                .filter { k -> people.none { it.equals(k, true) } }.take(8)
             if (known.isNotEmpty()) FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                known.forEach { k -> Pill(k, w == k) { w = k } }
+                known.forEach { k -> Pill("+ $k", false) { people += k } }
             }
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Btn(tr("Готово", "Done"), Modifier.weight(1f)) { t = t.copy(waitFor = w.trim()); sheet = null }
+                Btn(tr("Готово", "Done"), Modifier.weight(1f)) { add(); t = t.copy(waitFor = people.joinToString(", ")); sheet = null }
                 if (t.waitFor.isNotEmpty()) Ghost(tr("Не жду", "Not waiting"), Modifier.weight(1f), small = true) { t = t.copy(waitFor = ""); sheet = null }
             }
         }

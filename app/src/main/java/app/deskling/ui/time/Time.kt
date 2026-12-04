@@ -114,6 +114,8 @@ fun rememberNow(): Long {
 fun folderTint(f: Folder?): Color = f?.let { Color(0xFF000000 or it.color) } ?: Color(0xFFB5413A)
 /** The pet who keeps the time: the client's clerk, or the Clockmaker for work with no client. */
 fun keeper(b: Book, folder: Long): String = b.folderById[folder]?.species ?: "clockmaker"
+/** Whether that keeper wears the shine ink (#31). */
+fun keeperShiny(b: Book, folder: Long): Boolean = b.folderById[folder]?.shiny ?: ("clockmaker" in b.s.shiny)
 
 /** What a stretch of time was: the task's title, or the client's, or just «work». */
 fun spentTitle(b: Book, sp: Spent): String = b.byId[sp.taskId]?.title ?: b.folderById[sp.folderId]?.title ?: tr("Просто работа", "Just work")
@@ -133,7 +135,7 @@ fun TimerBar(b: Book, nav: Nav, modifier: Modifier = Modifier) {
     val tint = folderTint(b.folderById[r.folderId])
     Row(modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 6.dp).shadow(3.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
         .background(C.card).tap { nav.tab = 2 }.padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(42.dp).clip(CircleShape).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) { Creature(keeper(b, r.folderId), 3, 40.dp) }
+        Box(Modifier.size(42.dp).clip(CircleShape).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) { Creature(keeper(b, r.folderId), 3, 40.dp, shiny = keeperShiny(b, r.folderId)) }
         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
             Text(spentTitle(b, r), style = T.smallB, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(listOfNotNull(b.folderById[r.folderId]?.title?.takeIf { r.taskId > 0 }, r.phase.ifBlank { null }).joinToString(" · ").ifEmpty { tr("засекаю время", "timing it") },
@@ -190,7 +192,7 @@ fun TimeScreen(b: Book, nav: Nav) {
             byClient.forEach { (f, m) ->
                 val tint = folderTint(b.folderById[f])
                 Row(Modifier.clip(RoundedCornerShape(50)).background(C.card).tap { client = f }.padding(start = 4.dp, end = 12.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(26.dp).clip(CircleShape).background(tint.copy(alpha = .18f)), contentAlignment = Alignment.BottomCenter) { Mini(keeper(b, f), 25.dp) }
+                    Box(Modifier.size(26.dp).clip(CircleShape).background(tint.copy(alpha = .18f)), contentAlignment = Alignment.BottomCenter) { Mini(keeper(b, f), 25.dp, shiny = keeperShiny(b, f)) }
                     Text(" " + (b.folderById[f]?.title ?: tr("без папки", "no folder")), style = T.smallB, maxLines = 1)
                     Text("  " + hrs(m), style = T.small.copy(color = tint))
                 }
@@ -292,7 +294,7 @@ private fun Dial(b: Book, byClient: List<Pair<Long, Int>>, total: Int, earned: I
             val ang = Math.toRadians((a + sw / 2).toDouble())
             val x = (rr * kotlin.math.cos(ang)).toFloat(); val y = (rr * kotlin.math.sin(ang)).toFloat()
             Box(Modifier.offset { IntOffset(x.toInt(), y.toInt()) }.size(42.dp).clip(CircleShape).background(C.card).border(2.dp, tints[f] ?: C.line, CircleShape).tap { onClient(f) },
-                contentAlignment = Alignment.BottomCenter) { Mini(keeper(b, f), 38.dp) }
+                contentAlignment = Alignment.BottomCenter) { Mini(keeper(b, f), 38.dp, shiny = keeperShiny(b, f)) }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(hrs(total), style = T.big.copy(fontSize = 32.sp, lineHeight = 36.sp))
@@ -310,7 +312,7 @@ private fun ClientSheet(b: Book, folder: Long, l: List<Spent>, onEdit: (Spent) -
     val m = l.sumOf { b.mins(it) }
     Sheet(onClose) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(72.dp).clip(CircleShape).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) { Creature(keeper(b, folder), 3, 70.dp) }
+            Box(Modifier.size(72.dp).clip(CircleShape).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) { Creature(keeper(b, folder), 3, 70.dp, shiny = keeperShiny(b, folder)) }
             Column(Modifier.padding(start = 12.dp)) {
                 Text(f?.title ?: tr("Без папки", "No folder"), style = T.h2)
                 Text(hrs(m) + (money(b, m, f?.rate ?: 0)?.let { " · $it" } ?: ""), style = T.bodyB.copy(color = tint))
@@ -367,7 +369,7 @@ private fun Stopwatch(b: Book, onStart: () -> Unit) {
     Column(Modifier.fillMaxWidth().drawBehind { drawRoundRect(shadow, Offset(0f, 2.dp.toPx()), size, CornerRadius(22.dp.toPx())) }
         .clip(RoundedCornerShape(22.dp)).background(C.card).background((if (r != null) tint else C.gold).copy(alpha = .10f)).padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Creature(if (r != null) keeper(b, r.folderId) else "clockmaker", if (r != null) 3 else 2, 78.dp)
+            Creature(if (r != null) keeper(b, r.folderId) else "clockmaker", if (r != null) 3 else 2, 78.dp, shiny = keeperShiny(b, r?.folderId ?: -1))
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                 if (r != null) {
                     Text(clock(now - r.start), style = T.big.copy(fontFamily = Mono, fontWeight = FontWeight.Normal, fontSize = 30.sp, lineHeight = 34.sp, color = tint))
@@ -392,7 +394,7 @@ private fun Stopwatch(b: Book, onStart: () -> Unit) {
                 recent.forEach { sp ->
                     Row(Modifier.clip(RoundedCornerShape(50)).background(C.card).tap { c.write { startTimer(b.byId[sp.taskId], sp.folderId, sp.phase) } }
                         .padding(start = 4.dp, end = 12.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Mini(keeper(b, sp.folderId), 26.dp)
+                        Mini(keeper(b, sp.folderId), 26.dp, shiny = keeperShiny(b, sp.folderId))
                         Text(" ▶ " + (b.byId[sp.taskId]?.title?.take(22) ?: spentTitle(b, sp)) + (if (sp.phase.isNotBlank()) " · " + sp.phase else ""), style = T.smallB, maxLines = 1)
                     }
                 }
@@ -441,11 +443,11 @@ private fun LogRow(b: Book, sp: Spent, onClick: () -> Unit) {
 
 /** A chip with a pet on it: a client or a task. */
 @Composable
-fun PetChip(kind: String, text: String, on: Boolean, color: Color, onClick: () -> Unit) {
+fun PetChip(kind: String, text: String, on: Boolean, color: Color, shiny: Boolean = false, onClick: () -> Unit) {
     Row(Modifier.clip(RoundedCornerShape(12.dp)).background(if (on) color.copy(alpha = .16f) else C.card)
         .border(if (on) 1.5.dp else 0.dp, if (on) color else Color.Transparent, RoundedCornerShape(12.dp)).tap(onClick)
         .padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Mini(kind, 26.dp)
+        Mini(kind, 26.dp, shiny = shiny)
         Text(text, style = T.smallB.copy(color = if (on) color else C.ink), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp))
     }
 }
@@ -495,7 +497,7 @@ fun StartSheet(b: Book, running: Spent?, preset: Task? = null, onClose: () -> Un
                 val now = running?.taskId == t.id
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (now) tint.copy(alpha = .14f) else C.card).tap { start(t, t.folderId) }
                     .padding(start = 6.dp, end = 10.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(38.dp).clip(CircleShape).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) { Mini(f?.species ?: "secretary", 36.dp) }
+                    Box(Modifier.size(38.dp).clip(CircleShape).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) { Mini(f?.species ?: "secretary", 36.dp, shiny = f?.shiny ?: ("secretary" in b.s.shiny)) }
                     Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                         Text(t.title, style = T.bodyB, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(listOfNotNull(f?.title, when { now -> tr("идёт сейчас", "running now"); b.onToday(t) -> tr("сегодня", "today"); else -> null },
@@ -509,8 +511,8 @@ fun StartSheet(b: Book, running: Spent?, preset: Task? = null, onClose: () -> Un
         // work that is no task: a folder, or nothing
         Text(tr("ИЛИ БЕЗ ДЕЛА – ПРОСТО РАБОТА", "OR NO TASK – JUST WORK"), style = T.sec, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            PetChip("clockmaker", tr("▶ просто работа", "▶ just work"), false, C.acc) { start(null, 0) }
-            b.folders.filter { it.closed == 0L }.forEach { f -> PetChip(f.species, "▶ " + f.title, false, folderTint(f)) { start(null, f.id) } }
+            PetChip("clockmaker", tr("▶ просто работа", "▶ just work"), false, C.acc, "clockmaker" in b.s.shiny) { start(null, 0) }
+            b.folders.filter { it.closed == 0L }.forEach { f -> PetChip(f.species, "▶ " + f.title, false, folderTint(f), f.shiny) { start(null, f.id) } }
         }
     }
 }
@@ -549,8 +551,8 @@ fun SpentSheet(b: Book, sp: Spent, onClose: () -> Unit) {
         Text(tr("до ", "until ") + hm(from + len), style = T.small, modifier = Modifier.padding(top = 4.dp))
         Text(tr("ПАПКА: КЛИЕНТ ИЛИ ПРОЕКТ (НЕОБЯЗАТЕЛЬНО)", "FOLDER: CLIENT OR PROJECT (OPTIONAL)"), style = T.sec, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            PetChip("clockmaker", tr("без папки", "none"), folder == 0L, C.acc) { folder = 0 }
-            b.folders.filter { it.closed == 0L || it.id == folder }.forEach { f -> PetChip(f.species, f.title, folder == f.id, folderTint(f)) { folder = f.id; if (b.byId[task]?.folderId != f.id) task = 0 } }
+            PetChip("clockmaker", tr("без папки", "none"), folder == 0L, C.acc, "clockmaker" in b.s.shiny) { folder = 0 }
+            b.folders.filter { it.closed == 0L || it.id == folder }.forEach { f -> PetChip(f.species, f.title, folder == f.id, folderTint(f), f.shiny) { folder = f.id; if (b.byId[task]?.folderId != f.id) task = 0 } }
         }
         Text(tr("ДЕЛО", "TASK"), style = T.sec, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

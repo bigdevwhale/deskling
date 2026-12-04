@@ -107,7 +107,7 @@ private fun Bubble(b: Book, nav: Nav, modifier: Modifier) {
     val w = word(b, nav) ?: return
     Row(modifier.clip(RoundedCornerShape(16.dp)).background(C.card.copy(alpha = .94f)).border(1.5.dp, C.frame, RoundedCornerShape(16.dp)).tap(w.go)
         .padding(start = 6.dp, end = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Mini(w.who.kind.id, 30.dp)
+        Mini(w.who.kind.id, 30.dp, shiny = w.who.shiny)
         Text(Say.g(w.text), style = T.handS.copy(textAlign = TextAlign.Start), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
     }
 }
@@ -118,7 +118,16 @@ private fun word(b: Book, nav: Nav): Word? {
     val sh = b.sheet(b.today)
     val back = b.open.filter { b.returned(it) }
     val morning = b.workday(b.today) && b.nowMin < b.r.open
+    // the night guard grumbles at overtime (#28)
+    val grumbles = listOf(
+        tr("Опять засиделись. Мне-то положено не спать, а вам бы домой.", "Working late again. I'm paid to stay up – you should go home."),
+        tr("Выходной же. Ну ладно, чайник поставлю.", "It's a day off. Oh well, I'll put the kettle on."),
+        tr("Свет гасить или ещё посидим? Эх…", "Lights out, or are we staying? Sigh…"),
+        tr("Работа не волк. А вы всё тут и тут.", "The work won't run off. And yet here you are."),
+        tr("В моё время по ночам спали. Ну, кроме сторожей.", "In my day folk slept at night. Watchmen aside."),
+    )
     return when {
+        b.overtimeNow && post("nightguard").hatched -> Word(post("nightguard"), grumbles[(b.today % grumbles.size).toInt()]) { nav.tab = 1; nav.view = 4 }
         // before days off – «до понедельника», not «до утра» (#11); early on a working morning it is still «до утра»
         b.night && post("watchman").hatched -> Word(post("watchman"), if (morning || !b.restAhead) tr("Контора закрыта. Дела подождут до утра.", "The office is closed. The work can wait till morning.")
             else tr("Контора закрыта. Дела подождут ${b.tillNext}.", "The office is closed. The work can wait ${b.tillNext}.")) { nav.tab = 1; nav.view = 4 }
