@@ -22,12 +22,10 @@ import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
 import androidx.glance.background
-import androidx.glance.LocalSize
 import androidx.glance.appwidget.SizeMode
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import app.deskling.domain.count
 import androidx.glance.ColorFilter
 import androidx.glance.layout.ContentScale
 import androidx.glance.text.FontFamily
@@ -110,7 +108,7 @@ private fun PlusButton(p: Pal, size: Int, onClick: androidx.glance.action.Action
 
 /** Today's list as on the desk: tick a task off right here, tap it to open it, «+» to write a new one. */
 class TodayWidget : GlanceAppWidget() {
-    // the list is cut to what fits, so the widget needs its real size
+    // drawn for its real size
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -142,10 +140,7 @@ private fun Today(ctx: Context, b: Book, p: Pal) {
     val done = b.doneToday.size
     val all = done + list.size
     val open = actionStartActivity(Widgets.open(ctx))
-    // no scrolling (nothing on a widget shows it scrolls): as many slips as fit; «ещё N →» by the dots opens the rest in the app
-    val fit = (((LocalSize.current.height.value - HEAD) / SLIP).toInt()).coerceIn(1, 9)
-    val shown = list.take(fit)
-    val more = list.size - shown.size
+    // the whole day, scrolled like a calendar widget's list (#33)
     Column(GlanceModifier.fillMaxSize().appWidgetBackground().paper(R.drawable.wg_round20, p.bg)) {
         Row(GlanceModifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             val frame = when { list.isEmpty() && done > 0 -> 4; list.isEmpty() -> 5; else -> 3 }
@@ -166,8 +161,6 @@ private fun Today(ctx: Context, b: Book, p: Pal) {
             if (dots > filled) Text("○ ".repeat(dots - filled), style = dot.copy(color = cp(p.mute)), maxLines = 1)
             Text(" $done/$all", style = TextStyle(color = cp(if (list.isEmpty()) p.ok else p.mute), fontSize = 12.sp, fontWeight = FontWeight.Bold), maxLines = 1,
                 modifier = GlanceModifier.defaultWeight())
-            if (more > 0) Text(tr("ещё ", "") + count(more, "дело", "дела", "дел", "more task", "more tasks") + " →", maxLines = 1,
-                style = TextStyle(color = cp(p.acc), fontSize = 13.sp, fontWeight = FontWeight.Bold), modifier = GlanceModifier.clickable(open).padding(vertical = 4.dp))
         }
         // the edge of the desk
         Box(GlanceModifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 4.dp)) { Box(GlanceModifier.fillMaxWidth().height(3.dp).paper(R.drawable.wg_round3, p.wood)) {} }
@@ -178,16 +171,13 @@ private fun Today(ctx: Context, b: Book, p: Pal) {
                 if (b.inbox.isNotEmpty()) Text(tr("Во входящих ждут: ${b.inbox.size}", "Waiting in the inbox: ${b.inbox.size}"),
                     style = TextStyle(color = cp(p.mute), fontSize = 12.sp, textAlign = TextAlign.Center), modifier = GlanceModifier.padding(top = 2.dp))
             }
-        } else Column(GlanceModifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, bottom = 6.dp)) {
-            shown.forEach { t -> Slip(ctx, b, p, t) }
+        } else androidx.glance.appwidget.lazy.LazyColumn(GlanceModifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, bottom = 6.dp)) {
+            items(list.size, { list[it].id }) { i -> Slip(ctx, b, p, list[i]) }
         }
     }
 }
 
 private val TaskKey = ActionParameters.Key<Long>("task")
-/** The height a slip takes on the widget, dp (one line of title, the folder under it, the gap), and the header's above the slips. */
-private const val SLIP = 46f
-private const val HEAD = 84f
 
 /** A task as a slip of paper: the folder's tab colour on the left, the circle to tick, the title, the folder and the hour under it. */
 @Composable
@@ -196,7 +186,8 @@ private fun Slip(ctx: Context, b: Book, p: Pal, t: Task) {
     val f = b.folderById[t.folderId]
     val tab = f?.let { Color(0xFF000000 or it.color) }
     Box(GlanceModifier.fillMaxWidth().padding(vertical = 2.dp)) {
-        Row(GlanceModifier.fillMaxWidth().paper(R.drawable.wg_round12, p.card).padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        // the slip takes on its folder's colour (#33), softly, so the text stays as readable as on a plain one
+        Row(GlanceModifier.fillMaxWidth().paper(R.drawable.wg_round12, tab?.let { androidx.compose.ui.graphics.lerp(p.card, it, .32f) } ?: p.card).padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             // the folder's tab colour, a little in from the slip's round corner
             Box(GlanceModifier.padding(start = 6.dp)) { Box(GlanceModifier.width(4.dp).height(26.dp).paper(R.drawable.wg_round3, tab ?: p.card)) {} }
             // the circle to tick: red for the burning and the late ones
@@ -213,7 +204,7 @@ private fun Slip(ctx: Context, b: Book, p: Pal, t: Task) {
                     Text(t.title, maxLines = 1, style = TextStyle(color = cp(p.ink), fontSize = 14.sp, fontWeight = if (t.important) FontWeight.Bold else FontWeight.Normal))
                 }
                 if (f != null || late) Row {
-                    if (f != null) Text(f.title, maxLines = 1, style = TextStyle(color = cp(tab ?: p.mute), fontSize = 11.sp, fontWeight = FontWeight.Bold))
+                    if (f != null) Text(f.title, maxLines = 1, style = TextStyle(color = cp(tab?.let { androidx.compose.ui.graphics.lerp(it, p.ink, .45f) } ?: p.mute), fontSize = 11.sp, fontWeight = FontWeight.Bold))
                     if (late) Text((if (f != null) " · " else "") + tr("просрочено", "overdue"), maxLines = 1, style = TextStyle(color = cp(p.bad), fontSize = 11.sp))
                 }
             }

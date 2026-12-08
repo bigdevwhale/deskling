@@ -406,7 +406,10 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                 Box(Modifier.size(44.dp).clip(CircleShape).tap { back() }, contentAlignment = Alignment.Center) { Icon(Icons.BACK, C.ink, 22.dp) }
                 Text(if (old == null) tr("Новое дело", "New task") else dayTitle(b, dayOf(t.created)).let { tr("записано " + it.lowercase(), "written " + it) }, style = T.small, modifier = Modifier.weight(1f))
                 // changes are kept on the way back anyway; the button says so and keeps them right away (#22)
-                if (dirty()) Text(tr("Сохранить", "Save"), style = T.smallB.copy(color = Color.White), modifier = Modifier.clip(RoundedCornerShape(50)).background(C.ok)
+                // an open task being edited has «Save» as the big button below and «Done» up here, swapped (#32)
+                if (dirty() && old != null && t.open) Text(tr("Исполнено", "Done"), style = T.smallB.copy(color = Color.White), modifier = Modifier.clip(RoundedCornerShape(50)).background(C.stamp)
+                    .tap { val r = commit(); c.write { val s = saveTask(r); done(s, tr("Исполнено: ", "Done: ") + s.title) }; nav.pop() }.padding(horizontal = 14.dp, vertical = 8.dp))
+                else if (dirty()) Text(tr("Сохранить", "Save"), style = T.smallB.copy(color = Color.White), modifier = Modifier.clip(RoundedCornerShape(50)).background(C.ok)
                     .tap { val r = commit(); c.write { saveTask(r); say(tr("Сохранено", "Saved")) } }.padding(horizontal = 14.dp, vertical = 8.dp))
                 if (old != null) Box(Modifier.size(44.dp).clip(CircleShape).tap { del = true }, contentAlignment = Alignment.Center) { Icon(Icons.TRASH, C.mute, 20.dp) }
             }
@@ -553,7 +556,11 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                         Text(tr("засечь", "time"), style = T.tiny)
                     }
                 }
-                Row(Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(14.dp)).background(C.stamp).tap {
+                if (dirty()) Row(Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(14.dp)).background(C.ok).tap {
+                    val r = commit(); c.write { saveTask(r); say(tr("Сохранено", "Saved")) }; nav.pop()
+                }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    Text(tr("Сохранить", "Save"), style = T.btn.copy(color = Color.White))
+                } else Row(Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(14.dp)).background(C.stamp).tap {
                     scope.launch {
                         press.animateTo(1f, androidx.compose.animation.core.tween(280))
                         val r = commit(); c.write { val s = saveTask(r); done(s, tr("Исполнено: ", "Done: ") + s.title) }

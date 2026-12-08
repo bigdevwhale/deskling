@@ -6,6 +6,17 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.5.1] - 2026-12-08
+
+### Changed
+- **Save first after an edit (#32):** once an open task's card is changed, the big button at the bottom is «Save» and «Done» moves up to the small button by the bin, so a habit of pressing the bottom button no longer closes a task by mistake. Unchanged cards keep «Done» below.
+- **The whole day on the widget (#33):** «Today» lists all of the day's tasks and scrolls, in place of «N more →»; each slip is softly tinted with its folder's colour.
+
+<!-- tg
+После правки дела внизу теперь «Сохранить», а «Исполнено» переехало наверх – чтобы не закрыть дело по привычке
+Виджет «Сегодня» показывает все дела дня с прокруткой, плашки окрашены в цвет папки
+-->
+
 ## [1.5.0] - 2026-12-04
 
 ### Added
