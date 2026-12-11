@@ -45,6 +45,14 @@ class ParseTest {
         assertEquals("Командировка в Казань", r.title)
     }
 
+    @Test fun tripOnlyWhenItIsTheTrip() {
+        assertTrue(read("Командировка в Казань").trip)
+        assertTrue(read("В командировку в Пермь").trip)
+        assertTrue(!read("Оформить командировку Ивану").trip)
+        assertTrue(!read("Отчёт по командировке").trip)
+        assertTrue(!read("Book the trip for mum").trip)
+    }
+
     @Test fun waitingAndFolder() {
         val r = read("Ждём ответа от Петрова #Ремонт")
         assertEquals("Петрова", r.waitFor)

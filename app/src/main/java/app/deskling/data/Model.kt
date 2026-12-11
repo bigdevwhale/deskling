@@ -60,6 +60,19 @@ data class Spent(
 }
 
 /**
+ * A short note that is not a task (#42): a detail, a figure, a thought – «объём: 12 а. л.», «звонила редактор». It
+ * belongs to a folder ([folderId], 0 none) and may be pinned to one of its tasks ([taskId], 0 none). [at] when written (ms).
+ */
+@Entity
+data class Memo(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val folderId: Long = 0,
+    val taskId: Long = 0,
+    val text: String,
+    val at: Long,
+)
+
+/**
  * One piece of work. All the GTD lists, the trays and the board are views of these fields:
  *  - [inbox]: written down, not sorted at a briefing yet;
  *  - [day] (+ [time]): planned for that day; [deadline]: must be done by that day;
@@ -101,6 +114,8 @@ data class Task(
     val dropped: Boolean = false,
     val order: Int = 0,
     val tags: String = "",
+    /** Off the clock (#34): an evening talk, a weekend lecture – work, but not overtime and no «stayed late» for the day. */
+    @androidx.room.ColumnInfo(defaultValue = "0") val off: Boolean = false,
 ) {
     val open get() = done == 0L
     val tagList: List<String> get() = tagsOf(tags)
@@ -149,7 +164,7 @@ fun mergeEdits(was: Task, edited: Task, now: Task): Task {
         time = pick { it.time }, deadline = pick { it.deadline }, shelf = pick { it.shelf }, someday = pick { it.someday }, urgent = pick { it.urgent },
         important = pick { it.important }, stage = pick { it.stage }, context = pick { it.context }, estimate = pick { it.estimate }, waitFor = pick { it.waitFor },
         kind = pick { it.kind }, until = pick { it.until }, remind = pick { it.remind }, repeat = pick { it.repeat }, checks = pick { it.checks },
-        done = pick { it.done }, doneDay = pick { it.doneDay }, frog = pick { it.frog }, dropped = pick { it.dropped }, tags = pick { it.tags })
+        done = pick { it.done }, doneDay = pick { it.doneDay }, frog = pick { it.frog }, dropped = pick { it.dropped }, tags = pick { it.tags }, off = pick { it.off })
 }
 
 @Dao
@@ -184,9 +199,19 @@ interface Desk {
     @Query("UPDATE Spent SET folderId = 0 WHERE folderId = :id") suspend fun unfileSpent(id: Long)
     @Query("DELETE FROM Spent") suspend fun clearSpents()
     @Insert suspend fun insertSpents(l: List<Spent>)
+
+    @Query("SELECT * FROM Memo ORDER BY at DESC") fun memos(): Flow<List<Memo>>
+    @Query("SELECT * FROM Memo ORDER BY at DESC") suspend fun memoList(): List<Memo>
+    @Insert suspend fun insert(m: Memo): Long
+    @Update suspend fun update(m: Memo)
+    @Query("DELETE FROM Memo WHERE id = :id") suspend fun deleteMemo(id: Long)
+    @Query("UPDATE Memo SET taskId = 0 WHERE taskId = :id") suspend fun unpinMemos(id: Long)
+    @Query("UPDATE Memo SET folderId = 0 WHERE folderId = :id") suspend fun unfileMemos(id: Long)
+    @Query("DELETE FROM Memo") suspend fun clearMemos()
+    @Insert suspend fun insertMemos(l: List<Memo>)
 }
 
-@Database(entities = [Task::class, Folder::class, Spent::class], version = 4, exportSchema = true)
+@Database(entities = [Task::class, Folder::class, Spent::class, Memo::class], version = 5, exportSchema = true)
 abstract class Db : RoomDatabase() {
     abstract fun dao(): Desk
 
@@ -210,6 +235,13 @@ abstract class Db : RoomDatabase() {
                 db.execSQL("ALTER TABLE `Task` ADD COLUMN `tags` TEXT NOT NULL DEFAULT ''")
             }
         }
-        fun create(ctx: Context) = Room.databaseBuilder(ctx, Db::class.java, "deskling.db").addMigrations(M1_2, M2_3, M3_4).build()
+        /** 5: notes that are not tasks (#42), tasks off the clock (#34). */
+        private val M4_5 = object : androidx.room.migration.Migration(4, 5) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `Task` ADD COLUMN `off` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `Memo` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `folderId` INTEGER NOT NULL, `taskId` INTEGER NOT NULL, `text` TEXT NOT NULL, `at` INTEGER NOT NULL)")
+            }
+        }
+        fun create(ctx: Context) = Room.databaseBuilder(ctx, Db::class.java, "deskling.db").addMigrations(M1_2, M2_3, M3_4, M4_5).build()
     }
 }

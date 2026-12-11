@@ -145,7 +145,7 @@ class AppContainer(context: Context) {
     }
     suspend fun reopen(t: Task) = saveTask(t.copy(done = 0, doneDay = 0, stage = 1, dropped = false))
     suspend fun drop(t: Task) = saveTask(t.copy(dropped = true))
-    suspend fun deleteTask(t: Task) = lock.withLock { dao.deleteTask(t.id); dao.untask(t.id); Alarms.cancel(app, t.id); Widgets.refresh(app) }
+    suspend fun deleteTask(t: Task) = lock.withLock { dao.deleteTask(t.id); dao.untask(t.id); dao.unpinMemos(t.id); Alarms.cancel(app, t.id); Widgets.refresh(app) }
 
     private fun next(t: Task, works: (Long) -> Boolean): Task? {
         if (t.repeat.isEmpty()) return null
@@ -179,7 +179,7 @@ class AppContainer(context: Context) {
     // ---------- folders ----------
 
     suspend fun saveFolder(f: Folder): Long = lock.withLock {
-        if (f.id == 0L) dao.insert(f.copy(order = (dao.folderList().maxOfOrNull { it.order } ?: -1) + 1, shiny = Random.nextInt(40) == 0))
+        if (f.id == 0L) dao.insert(f.copy(order = (dao.folderList().maxOfOrNull { it.order } ?: -1) + 1, shiny = false))
         else { dao.update(f); f.id }
     }
     // ---------- ready lists of steps ----------
@@ -197,7 +197,11 @@ class AppContainer(context: Context) {
         s.copy(folderLists = if (name.isEmpty()) s.folderLists - folder.toString() else s.folderLists + (folder.toString() to name))
     }
 
-    suspend fun deleteFolder(f: Folder) = lock.withLock { dao.unfile(f.id); dao.unfileSpent(f.id); dao.deleteFolder(f.id) }
+    suspend fun deleteFolder(f: Folder) = lock.withLock { dao.unfile(f.id); dao.unfileSpent(f.id); dao.unfileMemos(f.id); dao.deleteFolder(f.id) }
+
+    /** A note that is not a task (#42): written, changed (blank text removes it). */
+    suspend fun saveMemo(m: app.deskling.data.Memo) { if (m.text.isBlank()) { if (m.id != 0L) dao.deleteMemo(m.id) } else if (m.id == 0L) dao.insert(m.copy(text = m.text.trim())) else dao.update(m.copy(text = m.text.trim())) }
+    suspend fun deleteMemo(m: app.deskling.data.Memo) = dao.deleteMemo(m.id)
 
     // ---------- the stopwatch ----------
 
@@ -254,7 +258,8 @@ class AppContainer(context: Context) {
         if (b.clips < Decors.SHINY) return@withLock false
         if (key.startsWith("post:")) settings.update { it.copy(spent = it.spent + Decors.SHINY, shiny = it.shiny + key.drop(5)) }
         else { val f = b.folderById[key.drop(7).toLongOrNull()] ?: return@withLock false
-            settings.update { it.copy(spent = it.spent + Decors.SHINY) }; dao.update(f.copy(shiny = true)) }
+            // bought for a folder's clerk: kept apart from the old random shine (#36)
+            settings.update { it.copy(spent = it.spent + Decors.SHINY, shiny = it.shiny + "folder:${f.id}") }; dao.update(f.copy(shiny = true)) }
         true
     }
 
@@ -264,13 +269,13 @@ class AppContainer(context: Context) {
 
     // ---------- a copy in a file ----------
 
-    suspend fun backup(): Backup = lock.withLock { Backup(dao.taskList(), dao.folderList(), settings.now(), dao.spentList()) }
+    suspend fun backup(): Backup = lock.withLock { Backup(dao.taskList(), dao.folderList(), settings.now(), dao.spentList(), dao.memoList()) }
 
     /** Everything here gives way to what the file holds: all of it, or, if something fails, none of it. */
     suspend fun restore(b: Backup) = lock.withLock {
         db.withTransaction {
-            dao.clearTasks(); dao.clearFolders(); dao.clearSpents()
-            dao.insertFolders(b.folders); dao.insertTasks(b.tasks); dao.insertSpents(b.spents)
+            dao.clearTasks(); dao.clearFolders(); dao.clearSpents(); dao.clearMemos()
+            dao.insertFolders(b.folders); dao.insertTasks(b.tasks); dao.insertSpents(b.spents); dao.insertMemos(b.memos)
         }
         settings.update { b.settings }
         Say.fem = b.settings.fem
@@ -287,7 +292,23 @@ class DeskApp : Application() {
         super.onCreate()
         Lang.ru = resources.configuration.locales[0].language == "ru"
         container = AppContainer(this)
-        container.scope.launch { Say.fem = container.settings.now().fem }
+        container.scope.launch {
+            Say.fem = container.settings.now().fem
+            // #38: a task was made a trip just for the word in its title («Оформить командировку»). Once, such one-day
+            // «trips» whose title doesn't begin with the word become ordinary tasks again (the trips ladder counted them)
+            val c = container
+            // #36: no more rare colours by chance – a clerk who got them at random is back in its own colours. Bought
+            // and chance shine weren't told apart before, so each one taken off gives its ink's price back in paperclips
+            if ("fix.shiny" !in c.settings.now().seen) {
+                val lucky = c.dao.folderList().filter { it.shiny && "folder:${it.id}" !in c.settings.now().shiny }
+                lucky.forEach { c.dao.update(it.copy(shiny = false)) }
+                c.settings.update { it.copy(seen = it.seen + "fix.shiny", spent = (it.spent - lucky.size * app.deskling.domain.Decors.SHINY).coerceAtLeast(0)) }
+            }
+            if ("fix.trip" !in c.settings.now().seen) {
+                c.dao.taskList().filter { it.trip && it.until <= it.day && !app.deskling.domain.Parse.isTrip(it.title) }.forEach { c.dao.update(it.copy(kind = 0, until = 0)) }
+                c.settings.update { it.copy(seen = it.seen + "fix.trip") }
+            }
+        }
     }
 }
 

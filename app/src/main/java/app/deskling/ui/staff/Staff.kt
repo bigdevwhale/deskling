@@ -264,6 +264,7 @@ fun MemberPage(key: String, b: Book, nav: Nav) {
             Column(Modifier.weight(1f)) {
                 Text(m.name, style = T.title)
                 Text((if (m.post) m.kind.title else tr("Делопроизводитель · ", "Clerk · ") + m.kind.title) + (m.folder?.let { " · «${it.title}»" } ?: ""), style = T.small)
+                if (m.shiny) Text(tr("✦ Редкий окрас", "✦ Rare colours"), style = T.smallB.copy(color = C.gold))
             }
             Ghost(tr("Имя", "Name"), small = true) { rename = true }
         }

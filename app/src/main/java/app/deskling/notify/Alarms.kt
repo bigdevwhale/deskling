@@ -150,7 +150,8 @@ class Daily(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
         }
         if (s.closing && b.workday(t) && now in r.close until r.close + 90 && s.sent["closing"] != t) {
             c.settings.update { it.copy(sent = it.sent + ("closing" to t)) }
-            val left = b.todayList.size
+            // an evening thing off the clock (#34) isn't «left» when the office closes
+            val left = b.todayList.count { !it.off }
             val doneN = b.doneToday.size
             // before days off the Watchman says when work goes on – «до понедельника», not «до завтра» (#11)
             val rest = b.restAhead

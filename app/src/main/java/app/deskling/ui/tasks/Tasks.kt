@@ -356,6 +356,7 @@ fun FolderPage(id: Long, b: Book, nav: Nav) {
             modifier = Modifier.fillMaxWidth().padding(top = 14.dp).tap { showDone = !showDone }.padding(vertical = 8.dp))
         if (done.isNotEmpty() && showDone) { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { done.take(30).forEach { t -> Slip(b, t, compact = true) { nav.push(Screen.TaskEdit(t.id)) } } } }
         if (open.isEmpty() && done.isEmpty()) Empty(tr("Папка пуста. Добавь дело или напиши «#${f.title}» в строке записи.", "The folder is empty. Add a task or write «#${f.title}» when jotting down."))
+        Memos(b, id)
         Spacer(Modifier.height(16.dp))
         if (f.closed == 0L) Ghost(tr("Сдать проект", "Hand in the project"), Modifier.fillMaxWidth(), color = C.stamp) { closing = true }
         else Ghost(tr("Вернуть проект в работу", "Reopen the project"), Modifier.fillMaxWidth()) { c.write { saveFolder(f.copy(closed = 0)) } }
@@ -396,11 +397,14 @@ fun FolderEditPage(id: Long, b: Book, nav: Nav) {
             }
         }
         Section(tr("Делопроизводитель", "The clerk"))
+        // the folder's clerk in its rare colours, as everywhere else (#36): the form used to show the plain one
+        val shiny = old?.shiny == true && species == old.species
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Creature(species, 2, 90.dp)
+            Creature(species, 2, 90.dp, shiny = shiny)
             Column(Modifier.padding(start = 10.dp).weight(1f)) {
                 Text(kind.title, style = T.h3)
                 Text(kind.about, style = T.small)
+                if (shiny) Text(tr("✦ Редкий окрас – так этот делопроизводитель выглядит везде.", "✦ Rare colours – this is how this clerk looks everywhere."), style = T.smallB.copy(color = C.gold), modifier = Modifier.padding(top = 4.dp))
             }
         }
         FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -408,7 +412,7 @@ fun FolderEditPage(id: Long, b: Book, nav: Nav) {
                 val on = k.id == species
                 Box(Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(if (on) C.accSoft else C.card).border(if (on) 2.dp else 1.dp, if (on) C.acc else C.line, RoundedCornerShape(10.dp))
                     .tap { species = k.id; if (name.isBlank() || Staff.clerks.any { it.defaultName == name }) name = "" }, contentAlignment = Alignment.Center) {
-                    Mini(k.id, 44.dp, dim = false)
+                    Mini(k.id, 44.dp, dim = false, shiny = old?.shiny == true && k.id == old.species)
                     if (k.id in used && !on) Box(Modifier.align(Alignment.TopEnd).padding(3.dp).size(8.dp).clip(CircleShape).background(C.mute))
                 }
             }
@@ -418,7 +422,7 @@ fun FolderEditPage(id: Long, b: Book, nav: Nav) {
         // tags: several folders counted together on the «Время» tab («клиенты», «продвижение»)
         Field(tags, { tags = it }, tr("Теги через запятую: клиенты, продвижение", "Tags, comma-separated: clients, promotion"), Modifier.fillMaxWidth().padding(top = 8.dp))
         val mine = tagsOf(tags).map { it.lowercase() }.toSet()
-        val known = b.allTags.filter { it.lowercase() !in mine }
+        val known = b.knownTags.filter { it.lowercase() !in mine }
         if (known.isNotEmpty()) FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             known.forEach { t ->
                 Text("+ #$t", style = T.smallB.copy(color = C.mute), modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, C.line, RoundedCornerShape(50))

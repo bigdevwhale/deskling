@@ -448,6 +448,8 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                             // the note, by hand, on ruled lines
                             Plain(t.note, { t = t.copy(note = it) }, tr("заметка от руки: телефон, адрес, мысль…", "a note by hand: a phone, an address, a thought…"), T.hand.copy(color = C.blue),
                                 Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 56.dp).ruled(28.dp, (-4).dp))
+                            // notes that aren't tasks, pinned to this one (#42)
+                            if (old != null) Memos(b, old.folderId, old.id)
                             Spacer(Modifier.height(14.dp))
                             // the questions about the task, one per line, each answered in plain words (or «не задано»)
                             val worked = if (old != null) b.spentOn(old) else 0
@@ -458,7 +460,7 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                                 add(Triple("repeat", t.repeat.isNotEmpty(), "repeat"))
                                 if (items.isEmpty()) add(Triple("items", false, "items"))
                                 // with no tags anywhere yet, the tags line waits under «Ещё»
-                                if (b.allTags.isEmpty() && t.tags.isBlank()) add(Triple("tags", false, "tags"))
+                                if (b.knownTags.isEmpty() && t.tags.isBlank()) add(Triple("tags", false, "tags"))
                             }
                             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.card2)) {
                                 Ask("ic_calendar", tr("Когда", "When"), whenText(b, t).replaceFirstChar { it.uppercase() }, t.day > 0 || t.deadline > 0 || t.shelf > 0 || t.someday, C.stamp,
@@ -471,7 +473,7 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                                 Ask("ic_hourglass", tr("Сколько займёт", "How long"), if (eff > 0) "≈ " + mins(eff) + (if (stepSum > 0 && stepSum >= t.estimate) tr(" – по пунктам", " – the steps added up") else "") else "",
                                     eff > 0, C.acc, tr("Не знаю – прикинуть", "Not sure – guess")) { sheet = "est" }
                                 // tags: in sight once any are in use; the folder's come by themselves
-                                if (b.allTags.isNotEmpty() || t.tags.isNotBlank() || more) {
+                                if (b.knownTags.isNotEmpty() || t.tags.isNotBlank() || more) {
                                     val inherited = b.folderById[t.folderId]?.tagList.orEmpty().filter { f -> t.tagList.none { it.equals(f, true) } }
                                     Ask("ic_clip", tr("Теги", "Tags"), (t.tagList.map { "#$it" } + inherited.map { "#$it" }).joinToString("  "),
                                         t.tags.isNotBlank() || inherited.isNotEmpty(), C.acc, tr("Без тегов – добавить", "No tags – add")) { sheet = "tags" }
@@ -489,6 +491,10 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                                             tr("Разбить на шаги", "Break into steps")) { sheet = "items" }
                                     }
                                 }
+                                // off the clock (#34): an evening talk or a weekend lecture – no overtime, no «left» at closing
+                                if (t.off || more || (t.time >= 0 && (t.time >= b.r.close || t.time < b.r.open)) || (t.day > 0 && !b.workday(t.day)))
+                                    Ask("prop_candle", tr("Вне рабочего времени", "Off the clock"), tr("Да – не переработка", "Yes – not overtime"), t.off, C.blue,
+                                        tr("Отметить, если это вечером или в выходной", "Mark it if it's in the evening or on a day off")) { t = t.copy(off = !t.off); touched = true }
                                 // the hardest task of the day, said plainly
                                 if (old != null && t.open) {
                                     val isFrog = old.frog == b.today
@@ -1055,7 +1061,7 @@ fun TagsSheet(b: Book, t: Task, onChange: (String) -> Unit) {
         style = T.small, modifier = Modifier.padding(top = 4.dp))
     if (fromFolder.isNotEmpty()) Text(tr("От папки «${b.folderById[t.folderId]?.title}»: ", "From the folder «${b.folderById[t.folderId]?.title}»: ") + fromFolder.joinToString("  ") { "#$it" },
         style = T.smallB.copy(color = C.mute), modifier = Modifier.padding(top = 8.dp))
-    val offer = (b.allTags + own).distinctBy { it.lowercase() }.filter { o -> fromFolder.none { it.equals(o, true) } }
+    val offer = (b.knownTags + own).distinctBy { it.lowercase() }.filter { o -> fromFolder.none { it.equals(o, true) } }
     if (offer.isNotEmpty()) FlowRow(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         offer.forEach { tag ->
             val on = own.any { it.equals(tag, true) }

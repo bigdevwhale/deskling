@@ -116,6 +116,9 @@ object Parse {
         val heard = ArrayList<String>()
     }
 
+    /** The title names a trip itself: it begins with the word (#38). */
+    fun isTrip(title: String) = rx("^\\s*(?:в\\s+|on\\s+a\\s+|a\\s+)?(командировк\\p{L}*|business trip|trip)$Z").containsMatchIn(title)
+
     fun read(line: String, today: Long, nowMin: Int = 12 * 60): Draft {
         val st = State(" $line ", today, nowMin)
         fun once(r: Regex, f: (MatchResult) -> Boolean) {
@@ -162,8 +165,9 @@ object Parse {
         once(rx("${A}(?:жду|ждать|ждём)(?:\\s+ответа)?\\s+от\\s+(\\p{L}+)(\\s+\\p{Lu}\\p{L}*)?")) { st.d = st.d.copy(waitFor = (it.groupValues[1] + it.groupValues[2]).trim()); true }
         once(rx("${A}(?:waiting for|wait for|waiting on)\\s+(\\p{L}+)(\\s+\\p{Lu}\\p{L}*)?")) { st.d = st.d.copy(waitFor = (it.groupValues[1] + it.groupValues[2]).trim()); true }
 
-        // a business trip: the word stays in the title
-        if (rx("${A}(командировк\\p{L}*|business trip|trip)$Z").containsMatchIn(st.text)) st.d = st.d.copy(trip = true)
+        // a business trip: the word stays in the title. Only when the task *is* the trip – it opens the title
+        // («Командировка в Казань», «В командировку», «Business trip to Leeds»); «Оформить командировку Ивану» is an ordinary task (#38)
+        if (isTrip(st.text)) st.d = st.d.copy(trip = true)
         // ranges: 3–5 марта, с 3 по 5 марта, March 3-5
         once(rx("${A}(?:с\\s+)?(\\d{1,2})\\s*(?:[-–—]|по)\\s*(\\d{1,2})\\s+$MON")) {
             val m = monthOf(it.groupValues[3].ifEmpty { it.groupValues[4] }) ?: return@once false

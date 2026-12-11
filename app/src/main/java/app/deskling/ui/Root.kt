@@ -115,13 +115,13 @@ class Nav {
     fun replace(s: Screen) { pop(); push(s) }
 }
 
-private data class All(val t: List<Task>, val f: List<Folder>, val sp: List<app.deskling.data.Spent>)
+private data class All(val t: List<Task>, val f: List<Folder>, val sp: List<app.deskling.data.Spent>, val m: List<app.deskling.data.Memo>)
 
 @Composable
 fun Root(s: Settings) {
     val c = LocalContext.current.container
     val ctx = LocalContext.current
-    val all by remember { combine(c.dao.tasks(), c.dao.folders(), c.dao.spents()) { t, f, sp -> All(t, f, sp) } }.collectAsState(initial = null)
+    val all by remember { combine(c.dao.tasks(), c.dao.folders(), c.dao.spents(), c.dao.memos()) { t, f, sp, m -> All(t, f, sp, m) } }.collectAsState(initial = null)
     val q = all ?: return
     // the minute hand: the office follows the time even with nothing written
     var tick by remember { mutableIntStateOf(0) }
@@ -131,7 +131,7 @@ fun Root(s: Settings) {
     LaunchedEffect(s.routine.calendar, c.clock(), tick / 30) {
         events = if (s.routine.calendar && Cal.allowed(ctx)) withContext(Dispatchers.IO) { Cal.events(ctx, c.clock() - 7, c.clock() + 45) } else emptyMap()
     }
-    val b = remember(s, q, tick, events) { Book(q.t, q.f, s, c.clock(), c.minute(), events, q.sp, c.nowMs()) }
+    val b = remember(s, q, tick, events) { Book(q.t, q.f, s, c.clock(), c.minute(), events, q.sp, c.nowMs(), q.m) }
     val nav = remember { Nav().apply { tab = Start.tab } }
     var note by remember { mutableStateOf<app.deskling.Note?>(null) }
     // a newer word replaces the one on screen; one that can be taken back stays longer

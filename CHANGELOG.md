@@ -6,6 +6,25 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.6.0] - 2026-12-11
+
+### Added
+- **Notes that aren't tasks (#42):** short notes in a folder, pinned to it or to one of its tasks – a figure, a detail, a thought. A task's card shows its notes.
+- **Off the clock (#34):** mark an evening talk or a weekend lecture as off the clock – it isn't overtime and doesn't spoil «Home on time».
+
+### Fixed
+- A task became a business trip just for the word in its title (#38); now only when the title begins with it. Such tasks are put right once.
+- A tag no longer vanishes from the choice when all its tasks are done (#35).
+- No more rare colours by chance (#36): clerks who got them at random are back in their own colours, with 300 paperclips each. Shine ink still recolours for good.
+
+<!-- tg
+Записки к делам и папкам: детали, цифры, мысли – то, что не дело.
+Дела вне рабочего времени: вечерняя презентация или лекция в выходной больше не переработка и не «не успела».
+Дело больше не становится командировкой из-за одного слова в названии.
+Тег не пропадает из выбора, когда все его дела сделаны.
+Случайного редкого окраса больше нет: делопроизводители вернулись к своим цветам, за каждого – 300 скрепок.
+-->
+
 ## [1.5.1] - 2026-12-08
 
 ### Changed

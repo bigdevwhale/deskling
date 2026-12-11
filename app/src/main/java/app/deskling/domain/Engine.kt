@@ -79,7 +79,11 @@ enum class Tray { HOT, MAIN, PASS, BIN;
  * [nowMin] is the minute of the day; [events] the phone calendar's events by day, when the user lets us read them.
  */
 class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, val today: Long, val nowMin: Int = 12 * 60,
-           val events: Map<Long, List<Ev>> = emptyMap(), val spents: List<Spent> = emptyList(), val nowMs: Long = System.currentTimeMillis()) {
+           val events: Map<Long, List<Ev>> = emptyMap(), val spents: List<Spent> = emptyList(), val nowMs: Long = System.currentTimeMillis(),
+           val memos: List<app.deskling.data.Memo> = emptyList()) {
+    /** A folder's notes, the newest first (#42); a task's are those pinned to it. */
+    fun memosOf(folderId: Long) = memos.filter { it.folderId == folderId }
+    fun memosOn(taskId: Long) = memos.filter { it.taskId == taskId }
     val r: Routine get() = s.routine
     val byId = tasks.associateBy { it.id }
     val folderById = folders.associateBy { it.id }
@@ -163,6 +167,13 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
     val allTags: List<String> by lazy {
         (folders.filter { it.closed == 0L }.flatMap { it.tagList } + open.flatMap { it.tagList }).groupBy { it.lowercase() }
             .entries.sortedByDescending { it.value.size }.map { it.value.first() }
+    }
+    /**
+     * Every tag ever used, to pick from on a new task (#35): those on open tasks first, then the ones whose tasks are
+     * all done – a tag doesn't vanish from the choice when its last task is finished.
+     */
+    val knownTags: List<String> by lazy {
+        (allTags + (tasks.filter { !it.dropped }.sortedByDescending { it.id }.flatMap { it.tagList } + folders.flatMap { it.tagList })).distinctBy { it.lowercase() }
     }
 
     // ---------- the Табель ----------
@@ -284,18 +295,18 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
         val last = if (nowMin >= r.close) today else today - 1
         for ((d, l) in doneByDay) {
             if (d > last || d < firstDay) continue
-            val left = open.any { it.day == d && !it.trip } || tasks.any { it.dropped.not() && it.done > 0 && it.day == d && it.doneDay > d }
+            val left = open.any { it.day == d && !it.trip && !it.off } || tasks.any { it.dropped.not() && it.done > 0 && it.day == d && it.doneDay > d }
             if (left) continue
-            if (l.filter { !it.trip }.sumOf { est(it) } <= sheet(d).free) out += d
+            if (l.filter { !it.trip && !it.off }.sumOf { est(it) } <= sheet(d).free) out += d
         }
         out
     }
     /** Workdays the work stopped by closing time. */
-    val onTime: Set<Long> = doneByDay.filter { (d, l) -> workday(d) && (d < today || nowMin >= r.close) && l.none { minuteOf(it.done) >= r.close } }.keys
+    val onTime: Set<Long> = doneByDay.filter { (d, l) -> workday(d) && (d < today || nowMin >= r.close) && l.none { !it.off && minuteOf(it.done) >= r.close } }.keys
     /** Days off with no work at all (in weeks when there was work). */
     val freeWeekends: Int = run {
         var n = 0; var d = weekStart(firstDay)
-        while (d < today) { if (!workday(d) && doneByDay[d] == null && (1..6).any { doneByDay[d - it] != null }) n++; d++ }
+        while (d < today) { if (!workday(d) && doneByDay[d]?.all { it.off } != false && (1..6).any { doneByDay[d - it] != null }) n++; d++ }
         n
     }
     fun frogEaten(t: Task) = t.frog > 0 && t.doneDay == t.frog
@@ -307,9 +318,10 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
     val delegatedDone = done.count { it.waitFor.isNotBlank() }
     /** Overtime (#28): after closing on a working day, or on a day off. */
     private fun late(ms: Long): Boolean = !workday(dayOf(ms)) || minuteOf(ms) >= r.close
-    val overDone: Int = done.count { it.done > 0 && late(it.done) }
+    // a task off the clock (#34) is not overtime: an evening talk is what it is
+    val overDone: Int = done.count { it.done > 0 && !it.off && late(it.done) }
     /** Right now is overtime and something is being done: the stopwatch runs, or a task was just stamped. */
-    val overtimeNow: Boolean get() = (!workday(today) || nowMin >= r.close) && (running != null || doneToday.any { late(it.done) })
+    val overtimeNow: Boolean get() = (!workday(today) || nowMin >= r.close) && (running?.let { sp -> byId[sp.taskId]?.off != true } ?: false || doneToday.any { !it.off && late(it.done) })
     val archiveDone = done.count { it.shelf > 0 || it.someday }
     val estimated = done.count { it.estimate > 0 }
     val foldersClosed = folders.count { it.closed > 0 }
@@ -334,7 +346,7 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
     fun spentOn(t: Task) = spents.filter { it.taskId == t.id }.sumOf { mins(it) }
     fun spentIn(from: Long, to: Long) = spents.filter { dayOfSpent(it) in from..to }
     val trackedMin: Int by lazy { spents.sumOf { mins(it) } }
-    private val overMin: Int by lazy { spents.filter { late(it.start) }.sumOf { mins(it) } }
+    private val overMin: Int by lazy { spents.filter { late(it.start) && byId[it.taskId]?.off != true }.sumOf { mins(it) } }
     private val folderMin: Map<Long, Int> by lazy { spents.groupBy { it.folderId }.mapValues { (_, l) -> l.sumOf { mins(it) } } }
     /** The stages already used for a client, the latest first; [folder] 0 – all. */
     fun phases(folder: Long): List<String> = spents.filter { (folder == 0L || it.folderId == folder) && it.phase.isNotBlank() }
