@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -77,7 +78,18 @@ private fun QuestRow(b: Book, q: Quest, onClaim: () -> Unit) {
         Box(Modifier.size(26.dp).clip(CircleShape).background(if (claimed) C.ok else if (done) C.accSoft else C.track), contentAlignment = Alignment.Center) {
             if (done || claimed) Icon(Icons.CHECK, if (claimed) C.accInk else C.acc, 16.dp)
         }
-        Text(q.title, style = T.body.copy(color = if (claimed) C.mute else C.ink), modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            Text(q.title, style = T.body.copy(color = if (claimed) C.mute else C.ink))
+            // how far a countable quest has got (#45)
+            Quests.progress(q, b)?.takeIf { !claimed && !done }?.let { n ->
+                Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(C.track)) {
+                        Box(Modifier.fillMaxWidth(n.toFloat() / q.goal).fillMaxHeight().clip(CircleShape).background(C.acc))
+                    }
+                    Text(tr("$n из ${q.goal}", "$n of ${q.goal}"), style = T.tiny, modifier = Modifier.padding(start = 8.dp))
+                }
+            }
+        }
         if (done && !claimed) Btn("+${q.reward}", small = true, onClick = onClaim)
         else Row(verticalAlignment = Alignment.CenterVertically) { Pic("ic_clip", 18.dp, grey = true); Text("${q.reward}", style = T.tiny) }
     }

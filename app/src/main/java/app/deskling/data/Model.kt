@@ -136,23 +136,29 @@ data class Task(
         // how long the step takes (#21), «<15>» after the day
         val n = STEP_MIN.find(rest)
         if (n != null) rest = rest.substring(n.range.last + 1)
-        Step(rest, l[0] == '1', m?.groupValues?.get(1)?.toLongOrNull() ?: 0, n?.groupValues?.get(1)?.toIntOrNull() ?: 0)
+        // the step's own due date (#40), «[epochDay]» after the minutes
+        val by = STEP_BY.find(rest)
+        if (by != null) rest = rest.substring(by.range.last + 1)
+        Step(rest, l[0] == '1', m?.groupValues?.get(1)?.toLongOrNull() ?: 0, n?.groupValues?.get(1)?.toIntOrNull() ?: 0, by?.groupValues?.get(1)?.toLongOrNull() ?: 0)
     }
     /** The checklist as (text, ticked) pairs. */
     val items: List<Pair<String, Boolean>> get() = steps.map { it.text to it.done }
-    /** New (text, ticked) pairs; each step keeps the day and the minutes it had (found by its text) unless [days] / [mins] say otherwise. */
-    fun withItems(l: List<Pair<String, Boolean>>, days: Map<String, Long> = steps.associate { it.text to it.day }, mins: Map<String, Int> = steps.associate { it.text to it.min }) =
+    /** New (text, ticked) pairs; each step keeps the day, the minutes and the due date it had (found by its text) unless [days] / [mins] / [bys] say otherwise. */
+    fun withItems(l: List<Pair<String, Boolean>>, days: Map<String, Long> = steps.associate { it.text to it.day }, mins: Map<String, Int> = steps.associate { it.text to it.min },
+                  bys: Map<String, Long> = steps.associate { it.text to it.by }) =
         copy(checks = l.filter { it.first.isNotBlank() }.joinToString("\n") { (if (it.second) "1" else "0") +
-            (days[it.first]?.takeIf { d -> d > 0 }?.let { d -> "{$d}" } ?: "") + (mins[it.first]?.takeIf { m -> m > 0 }?.let { m -> "<$m>" } ?: "") + it.first })
+            (days[it.first]?.takeIf { d -> d > 0 }?.let { d -> "{$d}" } ?: "") + (mins[it.first]?.takeIf { m -> m > 0 }?.let { m -> "<$m>" } ?: "") +
+            (bys[it.first]?.takeIf { d -> d > 0 }?.let { d -> "[$d]" } ?: "") + it.first })
     /** The last day a trip takes (a one-day thing ends on its day). */
     val lastDay get() = if (trip && until > day) until else day
 }
 
 /** One step of a task's checklist; [day] its own day, 0 none (#10); [min] how long it takes, 0 not said – a share of the task's time (#21). */
-data class Step(val text: String, val done: Boolean, val day: Long = 0, val min: Int = 0)
+data class Step(val text: String, val done: Boolean, val day: Long = 0, val min: Int = 0, val by: Long = 0) // [by] its own due date, 0 none (#40)
 
 private val STEP_DAY = Regex("^\\{(\\d+)\\}")
 private val STEP_MIN = Regex("^<(\\d+)>")
+private val STEP_BY = Regex("^\\[(\\d+)\\]")
 
 /**
  * What was changed on a task's form ([edited] against what the form started from, [was]) put onto the task as it is now ([now]) (#22):

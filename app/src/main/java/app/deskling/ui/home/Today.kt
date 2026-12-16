@@ -112,9 +112,12 @@ fun TodayScreen(b: Book, nav: Nav) {
                     Box(Modifier.size(24.dp).clip(CircleShape).border(1.5.dp, C.ink.copy(alpha = .3f), CircleShape).tap { c.write { tickStep(t, s.text); say(tr("Шаг сделан: ", "Step done: ") + s.text) } })
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                         Text(s.text, style = T.bodyB)
-                        Text(tr("из «${t.title}»", "from «${t.title}»") + (if (s.day < b.today) tr(" · с ", " · since ") + app.deskling.ui.tasks.stepDay(b, s.day) else "") +
-                            (if (t.deadline > 0) tr(" · срок ", " · due ") + app.deskling.domain.fmtDayShort(t.deadline) else ""),
-                            style = T.small.copy(color = if (s.day < b.today) C.bad else C.mute), maxLines = 1)
+                        val late = s.day in 1 until b.today || s.by in 1..b.today
+                        Text(tr("из «${t.title}»", "from «${t.title}»") + (if (s.day in 1 until b.today) tr(" · с ", " · since ") + app.deskling.ui.tasks.stepDay(b, s.day) else "") +
+                            // the step's own due date first (#40), else the task's
+                            (if (s.by > 0) tr(" · до ", " · by ") + app.deskling.ui.tasks.stepDay(b, s.by)
+                            else if (t.deadline > 0) tr(" · срок ", " · due ") + app.deskling.domain.fmtDayShort(t.deadline) else ""),
+                            style = T.small.copy(color = if (late) C.bad else C.mute), maxLines = 1)
                     }
                 }
             }

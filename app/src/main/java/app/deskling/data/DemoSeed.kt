@@ -101,7 +101,10 @@ object DemoSeed {
             open(s("Сверка с бухгалтерией", "Reconcile with accounts"), "ledger", t + 1, -1, 45),
             open(s("Созвон с прорабом", "Call with the site manager"), "telegram", t + 1, 10 * 60, 30, ctx = "calls"),
             open(s("Выставить счёт «Северному»", "Invoice «Northern»"), "telegram", mon, -1, 20, ctx = "computer"),
-            open(s("Отправить отчёт шефу", "Send the report to the boss"), "ledger", 0, -1, 15, important = true, deadline = t + 6),
+            open(s("Отправить отчёт шефу", "Send the report to the boss"), "ledger", 0, -1, 15, important = true, deadline = t + 6,
+                // steps with a day and a due date of their own (#40), unfolded in the lists (#39)
+                checks = "1" + s("Собрать замеры", "Gather the measurements") + "\n0[${t + 1}]" + s("Смета от сметчика", "The estimate from the estimator") +
+                    "\n0{${t + 3}}" + s("Свести выводы", "Sum up the findings") + "\n0" + s("Вычитать и подписать", "Proofread and sign")),
             open(s("Паспорт здания", "The building passport"), "stamp", 0, -1, 0, wait = s("архив БТИ", "the land registry"), created = 9),
             open(s("Подписанный договор", "The signed contract"), "telegram", 0, -1, 0, wait = s("Петров", "Peters"), created = 5),
             open(s("Составить заключение по старому корпусу", "Write up the old building"), "stamp", shelf = firstOfNext, est = 240, created = 20),
@@ -147,7 +150,7 @@ object DemoSeed {
         c.settings.update { it.copy(briefs = briefs, reviews = reviews, routine = it.routine.copy(set = true, blocks = listOf(Block(s("Бассейн", "Swimming"), 19 * 60, 20 * 60 + 30, setOf(2, 4))))) }
         val b = Book(c.dao.taskList(), c.dao.folderList(), c.settings.now(), t, c.minute(), spents = c.dao.spentList(), nowMs = c.nowMs() + 3_600_000L)
         c.settings.update { st ->
-            st.copy(onboarded = true, fem = ru, items = setOf("ficus", "lamp", "globe", "clock", "cabinet", "lights", "samovar"), spent = 600,
+            st.copy(onboarded = true, fem = ru, items = setOf("ficus", "lamp", "globe", "clock", "cabinet", "lights", "samovar", "painting", "map"), spent = 600,
                 ranks = b.staff.associate { it.key to it.stage }, stamps = Stamps.earned(b).map { it.id }.toSet(),
                 seen = setOf("i.today3", "i.tasks4", "i.time3", "i.office", "i.task2", "i.brief", "i.review", "i.folder", "i.staff", "i.shop", "i.routine"), bonus = 180)
         }

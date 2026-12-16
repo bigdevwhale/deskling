@@ -1,2 +1,3 @@
-The briefing counts the hours honestly: tasks put off or kept for someday take no time, and the list shows every task the sum is made of – and where its minutes come from: steps of past days or no time given.
-Typing a new task no longer lags.
+Checklists unfold right in the lists – tick steps without opening the task. A step can have its own due date, before the task's: it shows in «Today» and the calendar, and a late step makes the task late.
+Countable quests show how far they've got: «1 of 3».
+A done task's due date no longer burns red, and the painting and the map hang straight on the wall.

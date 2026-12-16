@@ -340,6 +340,8 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
     // each step's own day (#10), by its text
     val stepDays = remember { mutableStateMapOf<String, Long>().apply { base.steps.forEach { if (it.day > 0) put(it.text, it.day) } } }
     var dayFor by remember { mutableStateOf<String?>(null) }
+    // each step's own due date (#40): «смета» needed by Friday, though the task itself is due later
+    val stepBys = remember { mutableStateMapOf<String, Long>().apply { base.steps.forEach { if (it.by > 0) put(it.text, it.by) } } }
     // each step's own minutes (#21), by its text
     val stepMins = remember { mutableStateMapOf<String, Int>().apply { base.steps.forEach { if (it.min > 0) put(it.text, it.min) } } }
     var minFor by remember { mutableStateOf<String?>(null) }
@@ -348,7 +350,7 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
     val mode = when { t.someday -> When.SOMEDAY; t.shelf > 0 -> When.SHELF; t.day > 0 -> When.DAY; t.deadline > 0 -> When.DEADLINE; else -> When.NONE }
 
     fun result(): Task {
-        var r = t.withItems(items.toList(), stepDays.toMap(), stepMins.toMap()).copy(title = t.title.trim())
+        var r = t.withItems(items.toList(), stepDays.toMap(), stepMins.toMap(), stepBys.toMap()).copy(title = t.title.trim())
         if (r.remind > 0 && r.time >= 0 && r.day > 0 && old?.let { it.day != r.day || it.time != r.time } != false) r = r.copy(remind = c.at(r.day, r.time) - remindBefore(old, r))
         if (r.day == 0L) r = r.copy(remind = 0, repeat = if (r.deadline > 0) r.repeat else "")
         return r.copy(inbox = if (old == null) mode == When.NONE && r.folderId == 0L && r.waitFor.isBlank() else r.inbox && mode == When.NONE && r.folderId == 0L)
@@ -518,8 +520,9 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                                             if (on) Icon(Icons.CHECK, Color.White, 14.dp)
                                         }
                                         Text(txt, style = T.body.copy(color = if (on) C.mute else C.ink), modifier = Modifier.weight(1f).padding(start = 10.dp))
-                                        stepMins[txt]?.let { m -> Text("≈" + minsShort(m) + if (stepDays[txt] != null) " · " else "", style = T.small.copy(color = C.mute)) }
-                                        stepDays[txt]?.let { d -> Text(stepDay(b, d), style = T.smallB.copy(color = if (!on && d < b.today) C.bad else if (d == b.today) C.acc else C.mute)) }
+                                        stepMins[txt]?.let { m -> Text("≈" + minsShort(m) + if (stepDays[txt] != null || stepBys[txt] != null) " · " else "", style = T.small.copy(color = C.mute)) }
+                                        stepDays[txt]?.let { d -> Text(stepDay(b, d) + if (stepBys[txt] != null) " · " else "", style = T.smallB.copy(color = if (!on && d < b.today) C.bad else if (d == b.today) C.acc else C.mute)) }
+                                        stepBys[txt]?.let { d -> Text(tr("до ", "by ") + stepDay(b, d), style = T.smallB.copy(color = if (!on && d - b.today <= 1) C.bad else C.mute)) }
                                     }
                                 }
                                 Text(tr("+ ещё пункт", "+ another item"), style = T.smallB.copy(color = C.mute), modifier = Modifier.tap { sheet = "items" }.padding(vertical = 4.dp))
@@ -722,15 +725,16 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
                         if (on) Icon(Icons.CHECK, C.acc, 16.dp)
                     }
                     Text(s, style = T.body.copy(color = if (on) C.mute else C.ink), modifier = Modifier.weight(1f).padding(start = 10.dp))
-                    // the step's own day (#10)
-                    val sd = stepDays[s]
-                    Text(if (sd != null) stepDay(b, sd) else tr("день", "day"), style = T.smallB.copy(color = if (sd != null) C.acc else C.mute),
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (sd != null) C.accSoft else Color.Transparent).tap { dayFor = s }.padding(horizontal = 8.dp, vertical = 4.dp))
+                    // the step's own day (#10) and its own due date (#40)
+                    val sd = stepDays[s]; val sb = stepBys[s]
+                    Text(listOfNotNull(sd?.let { stepDay(b, it) }, sb?.let { tr("до ", "by ") + stepDay(b, it) }).joinToString(" · ").ifEmpty { tr("день", "day") },
+                        style = T.smallB.copy(color = if (sb != null && !on && sb - b.today <= 1) C.bad else if (sd != null || sb != null) C.acc else C.mute), maxLines = 1,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (sd != null || sb != null) C.accSoft else Color.Transparent).tap { dayFor = s }.padding(horizontal = 8.dp, vertical = 4.dp))
                     // how long the step takes (#21)
                     val sm = stepMins[s]
                     Text(if (sm != null) minsShort(sm) else "≈", style = T.smallB.copy(color = if (sm != null) C.acc else C.mute),
                         modifier = Modifier.padding(start = 4.dp).clip(RoundedCornerShape(8.dp)).background(if (sm != null) C.accSoft else Color.Transparent).tap { minFor = s }.padding(horizontal = 8.dp, vertical = 4.dp))
-                    Box(Modifier.size(30.dp).tap { stepDays.remove(s); stepMins.remove(s); items.removeAt(i) }, contentAlignment = Alignment.Center) { Icon(Icons.CLOSE, C.mute, 14.dp) }
+                    Box(Modifier.size(30.dp).tap { stepDays.remove(s); stepMins.remove(s); stepBys.remove(s); items.removeAt(i) }, contentAlignment = Alignment.Center) { Icon(Icons.CLOSE, C.mute, 14.dp) }
                     if (items.size > 1) Box(Modifier.size(36.dp).pointerInput(Unit) {
                         detectDragGestures(onDragStart = { dragging = i; dy = 0f }, onDragEnd = { dragging = -1; dy = 0f }, onDragCancel = { dragging = -1; dy = 0f }) { ch, d ->
                             ch.consume()
@@ -773,17 +777,29 @@ fun TaskPage(scr: Screen.TaskEdit, b: Book, nav: Nav) {
         }
     }
     dayFor?.let { s ->
-        var month by remember(s) { mutableStateOf(YearMonth.from(LocalDate.ofEpochDay(stepDays[s] ?: b.today))) }
+        // «Когда» – the day to do the step; «Срок» – the day it must be done by (#40)
+        var due by remember(s) { mutableStateOf(false) }
+        val map = if (due) stepBys else stepDays
+        var month by remember(s, due) { mutableStateOf(YearMonth.from(LocalDate.ofEpochDay(map[s] ?: b.today))) }
         Popup({ dayFor = null }) {
-            Text(tr("День для шага", "A day for the step"), style = T.h3)
-            Text("«$s»", style = T.small, modifier = Modifier.padding(bottom = 6.dp))
+            Text(tr("Шаг", "The step"), style = T.h3)
+            Text("«$s»", style = T.small, modifier = Modifier.padding(bottom = 8.dp))
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(C.card2).padding(3.dp)) {
+                listOf(false to tr("Когда делать", "When to do"), true to tr("Срок", "Due by")).forEach { (k, label) ->
+                    Text(label + ((if (k) stepBys[s] else stepDays[s])?.let { " · " + stepDay(b, it) } ?: ""), style = T.smallB.copy(color = if (due == k) C.ink else C.mute),
+                        textAlign = TextAlign.Center, maxLines = 1, modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (due == k) C.card else Color.Transparent)
+                            .tap { due = k }.padding(vertical = 8.dp))
+                }
+            }
+            Text(if (due) tr("Если шаг нужно закончить раньше самого дела. Опоздает шаг – дело тоже станет просроченным.", "When the step must be finished before the task itself. A late step makes the task late too.")
+                else tr("В этот день шаг появится в «Сегодня».", "On this day the step shows in «Today»."), style = T.tiny, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(38.dp).clip(CircleShape).tap { month = month.minusMonths(1) }, contentAlignment = Alignment.Center) { Icon(Icons.BACK, C.ink, 18.dp) }
                 Text(monthName(month.monthValue).replaceFirstChar { it.uppercase() } + " ${month.year}", style = T.bodyB, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
                 Box(Modifier.size(38.dp).clip(CircleShape).tap { month = month.plusMonths(1) }, contentAlignment = Alignment.Center) { Icon(Icons.NEXT, C.ink, 18.dp) }
             }
-            MonthGrid(b, month, stepDays[s] ?: 0L) { d -> stepDays[s] = d; dayFor = null }
-            Ghost(tr("Без дня", "No day"), Modifier.fillMaxWidth().padding(top = 8.dp), small = true) { stepDays.remove(s); dayFor = null }
+            MonthGrid(b, month, map[s] ?: 0L) { d -> map[s] = d; dayFor = null }
+            Ghost(if (due) tr("Без срока", "No due date") else tr("Без дня", "No day"), Modifier.fillMaxWidth().padding(top = 8.dp), small = true) { map.remove(s); dayFor = null }
         }
     }
     minFor?.let { s ->

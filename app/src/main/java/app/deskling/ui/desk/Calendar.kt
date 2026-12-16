@@ -170,6 +170,7 @@ private fun entriesFor(b: Book, from: Long, to: Long): Map<Long, List<Entry>> {
         if (t.deadline > 0 && t.deadline != t.day) add(t.deadline, Entry(t, t.title, Kind.DUE))
         if (t.shelf > 0) add(t.shelf, Entry(t, t.title, Kind.TASK))
         t.steps.filter { !it.done && it.day > 0 }.forEach { add(it.day, Entry(t, it.text, Kind.STEP)) }
+        t.steps.filter { !it.done && it.by > 0 && it.by != it.day }.forEach { add(it.by, Entry(t, it.text, Kind.DUE)) } // a step's own due date (#40)
     }
     // planned first, then steps and due dates, repeats last
     out.values.forEach { l -> l.sortWith(compareBy<Entry> { it.kind.ordinal.let { k -> when (Kind.entries[k]) { Kind.TASK -> 0; Kind.STEP -> 1; Kind.DUE -> 2; Kind.DONE -> 3; Kind.REPEAT -> 4 } } }.thenBy { it.task.time }) }

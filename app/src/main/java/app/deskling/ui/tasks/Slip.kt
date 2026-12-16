@@ -59,6 +59,8 @@ import app.deskling.domain.tr
 import app.deskling.ui.art.Pic
 import androidx.compose.foundation.shape.CircleShape
 import app.deskling.ui.art.Mini
+import app.deskling.ui.components.Icon
+import app.deskling.ui.components.Icons
 import app.deskling.ui.components.tap
 import app.deskling.ui.theme.C
 import app.deskling.ui.theme.T
@@ -151,7 +153,23 @@ fun Slip(b: Book, t: Task, modifier: Modifier = Modifier, compact: Boolean = fal
                 Text(t.title, style = T.bodyB.copy(fontSize = if (compact) 14.sp else 15.sp, textDecoration = if (done) TextDecoration.LineThrough else null,
                     color = if (done) C.mute else C.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Things(b, t, showDay, overdue)
+            val open = t.open && t.items.isNotEmpty() && t.id in Unfolded.ids
+            Things(b, t, showDay, overdue, onItems = if (t.open && t.items.isNotEmpty()) ({ if (t.id in Unfolded.ids) Unfolded.ids -= t.id else Unfolded.ids += t.id }) else null, unfolded = open)
+            // the checklist unfolded right in the list (#39): tick a step without opening the task
+            if (open) Column(Modifier.padding(top = 4.dp)) {
+                t.steps.forEach { s ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).tap { c.write { toggleStep(t, s.text) } }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(18.dp).clip(CircleShape).then(if (s.done) Modifier.background(C.stamp) else Modifier.border(1.5.dp, C.ink.copy(alpha = .3f), CircleShape)), contentAlignment = Alignment.Center) {
+                            if (s.done) Icon(Icons.CHECK, Color.White, 12.dp)
+                        }
+                        Text(s.text, style = T.small.copy(color = if (s.done) C.mute else C.ink, textDecoration = if (s.done) TextDecoration.LineThrough else null),
+                            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                        val when_ = listOfNotNull(s.day.takeIf { it > 0 }?.let { stepDay(b, it) }, s.by.takeIf { it > 0 }?.let { tr("до ", "by ") + stepDay(b, it) }).joinToString(" · ")
+                        if (when_.isNotEmpty()) Text(when_, style = T.tiny.copy(color = if (!s.done && (s.by in 1..b.today + 1 || s.day in 1 until b.today)) C.bad else C.mute), maxLines = 1,
+                            modifier = Modifier.padding(start = 6.dp))
+                    }
+                }
+            }
         }
         // the round mark to stamp
         Box(Modifier.size(34.dp).clip(CircleShape).tap { if (done) c.write { reopen(t) } else stampIt() }, contentAlignment = Alignment.Center) {
@@ -172,7 +190,7 @@ fun Slip(b: Book, t: Task, modifier: Modifier = Modifier, compact: Boolean = fal
 
 /** The little things under a title: the time, an icon for where, how long, by when, for whom, how far the checklist got. */
 @Composable
-fun Things(b: Book, t: Task, showDay: Boolean, overdue: Boolean) {
+fun Things(b: Book, t: Task, showDay: Boolean, overdue: Boolean, onItems: (() -> Unit)? = null, unfolded: Boolean = false) {
     val mute = C.mute
     Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (overdue) Text(tr("просрочено", "overdue"), style = T.tiny.copy(color = Color.White), modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(C.bad).padding(horizontal = 5.dp, vertical = 1.dp))
@@ -182,18 +200,23 @@ fun Things(b: Book, t: Task, showDay: Boolean, overdue: Boolean) {
         t.contexts.forEach { k -> contextIcon(k)?.let { Pic(it, 16.dp) } ?: Text("@" + Contexts.title(k), style = T.small) }
         if (!b.guessed(t)) Text("≈" + minsShort(b.est(t)), style = T.small)
         t.tagList.take(2).forEach { Text("#$it", style = T.smallB.copy(color = C.acc), maxLines = 1) }
-        if (t.deadline > 0 && !overdue) Text(tr("до ", "by ") + if (t.deadline == b.today) tr("сегодня", "today") else fmtDayShort(t.deadline), style = T.small.copy(color = if (t.deadline - b.today <= 1) C.bad else mute))
+        if (t.deadline > 0 && !overdue) Text(tr("до ", "by ") + if (t.deadline == b.today) tr("сегодня", "today") else fmtDayShort(t.deadline), style = T.small.copy(color = if (t.open && t.deadline - b.today <= 1) C.bad else mute)) // a done task's date no longer burns (#43)
         if (t.waitFor.isNotBlank()) Text(tr("ждём: ", "waiting: ") + t.waitFor, style = T.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (t.shelf > b.today) Text(tr("до ", "till ") + monthName(LocalDate.ofEpochDay(t.shelf).monthValue, false), style = T.small)
-        if (t.items.isNotEmpty()) Text("☑ ${t.items.count { it.second }}/${t.items.size}", style = T.small)
+        if (t.items.isNotEmpty()) Text("☑ ${t.items.count { it.second }}/${t.items.size}" + if (onItems != null) (if (unfolded) " ▴" else " ▾") else "",
+            style = if (onItems != null) T.smallB.copy(color = C.acc) else T.small,
+            modifier = if (onItems != null) Modifier.clip(RoundedCornerShape(6.dp)).background(C.accSoft).tap(onItems).padding(horizontal = 5.dp, vertical = 1.dp) else Modifier)
         if (t.repeat.isNotEmpty()) Text("↻", style = T.small)
         // time logged on it; a green dot while the stopwatch runs on it
         if (b.runningFor(t)) Box(Modifier.size(8.dp).clip(CircleShape).background(C.ok))
         val worked = b.spentOn(t)
-        if (worked > 0) Text("⏱ " + minsShort(worked), style = T.small.copy(color = if (b.runningFor(t)) C.ok else mute))
+        if (worked > 0) Text("⏱ " + minsShort(worked), style = T.small.copy(color = if (b.runningFor(t)) C.ok else mute), maxLines = 1, softWrap = false)
     }
 }
 
+
+/** Tasks whose checklist is unfolded in the lists (#39), for as long as the app runs. */
+object Unfolded { var ids by androidx.compose.runtime.mutableStateOf(setOf<Long>()) }
 
 /** The day as a row of dots, one per task of today: stamped red when done. */
 @Composable

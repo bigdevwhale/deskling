@@ -134,6 +134,8 @@ class AppContainer(context: Context) {
     }
     /** Ticks one step of a task's checklist (#10, from «Today»). */
     suspend fun tickStep(t: Task, text: String) = saveTask(t.withItems(t.items.map { if (it.first == text) it.first to true else it }))
+    /** Ticks or unticks a step right from the list (#39). */
+    suspend fun toggleStep(t: Task, text: String) = saveTask(t.withItems(t.items.map { if (it.first == text) it.first to !it.second else it }))
     /** A done task moved to the day it was really done (#12). */
     suspend fun doneOn(t: Task, day: Long) { val (at, d) = stampFor(day); saveTask(t.copy(done = at, doneDay = d)) }
     /** The stamp for a day: now for today, before closing time for a day gone by (so it counts as done in office hours). */
@@ -153,7 +155,8 @@ class AppContainer(context: Context) {
         // any rule (#9): every N days/weeks/months, chosen weekdays, a date or the nth weekday of the month, its first/last working day
         val n = Repeat.next(t.repeat, base, works) ?: return null
         val shift = n - base
-        return t.copy(id = 0, done = 0, doneDay = 0, frog = 0, stage = 0, created = nowMs(), checks = t.withItems(t.items.map { it.first to false }, t.steps.associate { it.text to (if (it.day > 0) it.day + shift else 0) }).checks,
+        return t.copy(id = 0, done = 0, doneDay = 0, frog = 0, stage = 0, created = nowMs(), checks = t.withItems(t.items.map { it.first to false }, t.steps.associate { it.text to (if (it.day > 0) it.day + shift else 0) },
+            bys = t.steps.associate { it.text to (if (it.by > 0) it.by + shift else 0) }).checks,
             day = if (t.day > 0) n else 0, deadline = if (t.deadline > 0) t.deadline + shift else 0, until = if (t.until > 0) t.until + shift else 0,
             remind = if (t.remind > 0) t.remind + shift * 86_400_000L else 0)
     }

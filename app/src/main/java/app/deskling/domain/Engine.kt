@@ -100,6 +100,7 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
     fun overdue(t: Task): Boolean {
         if (!t.open) return false
         if (t.deadline in 1 until today) return true
+        if (t.steps.any { !it.done && it.by in 1 until today }) return true // a step past its own due date (#40)
         val dated = t.steps.filter { it.day > 0 }
         if (dated.isNotEmpty()) return dated.any { !it.done && it.day < today }
         if (t.deadline >= today) return false
@@ -155,7 +156,8 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
     }
     private fun span(t: Task) = if (t.estimate > 0) t.estimate else 60
     /** Today's steps and the ones left from earlier days, oldest first. */
-    val stepsDue: List<Pair<Task, app.deskling.data.Step>> get() = open.flatMap { t -> t.steps.filter { !it.done && it.day in 1..today }.map { t to it } }.sortedBy { it.second.day }
+    val stepsDue: List<Pair<Task, app.deskling.data.Step>> get() = open.flatMap { t -> t.steps.filter { !it.done && (it.day in 1..today || it.by in 1..today) }.map { t to it } }
+        .sortedBy { s -> listOf(s.second.day, s.second.by).filter { it > 0 }.min() }
     fun folderOf(t: Task) = folderById[t.folderId]
     fun inFolder(f: Folder) = tasks.filter { it.folderId == f.id && !it.dropped }
 

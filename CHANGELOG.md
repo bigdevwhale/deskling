@@ -6,6 +6,23 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.7.0] - 2026-12-16
+
+### Added
+- **Checklists unfold in the lists (#39).** Tap «☑ 1/4 ▾» on a task to see its steps right in the list and tick them there, without opening the task; each step shows its day and due date.
+- **A step's own due date (#40).** On the checklist, a step's date opens «When to do / Due by»: a step can be due before the task itself. It shows in «Today» and in the calendar on that day, turns red when close, and a late step makes the task late. A repeating task moves its steps' due dates with it.
+- **How far a quest has got (#45).** Countable quests («Three hardest tasks this week», «Three honest days», «Get three things done»…) show a bar and «1 of 3».
+
+### Fixed
+- **A done task's due date no longer burns red (#43).** Also the logged time «⏱ 27,5 h» no longer breaks onto two lines.
+- **The painting and the map hang straight (#44).** The forest painting no longer sits on the cornice and the old map no longer sticks out of the card catalogue: both hang on the free wall left of the clock.
+
+<!-- tg
+В «Конторе» пункты дела теперь раскрываются прямо в списке – отмечайте их, не заходя в дело. А у пункта может быть свой срок, раньше срока всего дела.
+У заданий со счётом видно, сколько уже сделано: «1 из 3».
+Срок у сделанного дела больше не горит красным, а картина и карта висят ровно на стене.
+-->
+
 ## [1.6.0] - 2026-12-11
 
 ### Added

@@ -5,7 +5,8 @@ import java.time.LocalDate
 
 /** A small task of the day or the week: done by itself when the work shows it; claimed for paperclips by a tap. */
 class Quest(val id: String, val weekly: Boolean, val ru: String, val en: String, val reward: Int, val fits: (Book) -> Boolean = { true },
-            val done: (Book, List<Task>) -> Boolean) {
+            val goal: Int = 0, val count: ((Book, List<Task>) -> Int)? = null, // a countable quest shows «1 of 3» (#45)
+            val done: (Book, List<Task>) -> Boolean = { b, l -> count != null && count(b, l) >= goal }) {
     val title get() = Say.g(tr(ru, en))
 }
 
@@ -14,13 +15,13 @@ object Quests {
     const val CHEST_WEEK = 30
 
     private val daily = listOf(
-        Quest("done3", false, "Сделай три дела", "Get three things done", 5) { _, l -> l.size >= 3 },
-        Quest("done5", false, "Сделай пять дел", "Get five things done", 8) { _, l -> l.size >= 5 },
+        Quest("done3", false, "Сделай три дела", "Get three things done", 5, goal = 3, count = { _, l -> l.size }),
+        Quest("done5", false, "Сделай пять дел", "Get five things done", 8, goal = 5, count = { _, l -> l.size }),
         Quest("frog", false, "Сделай трудное дело дня", "Do the hardest task of the day", 8) { b, l -> l.any { b.frogEaten(it) } },
         Quest("brief", false, "Проведи утреннюю летучку", "Hold the morning briefing", 5, fits = { it.workday(it.today) }) { b, _ -> b.today in b.s.briefs },
         Quest("inbox0", false, "Разбери входящие до нуля", "Get the inbox to zero", 6) { b, _ -> b.inbox.isEmpty() && (b.today in b.s.briefs || b.tasks.any { dayOf(it.created) == b.today }) },
         Quest("hot", false, "Закрой дело из лотка «Горит»", "Close a task from the «On fire» tray", 6, fits = { b -> b.tray(Tray.HOT).isNotEmpty() || b.doneToday.any { b.hot(it) } }) { b, l -> l.any { b.hot(it) } },
-        Quest("estimate", false, "Оцени время двух новых дел", "Estimate the time of two new tasks", 4) { b, _ -> b.tasks.count { dayOf(it.created) == b.today && it.estimate > 0 } >= 2 },
+        Quest("estimate", false, "Оцени время двух новых дел", "Estimate the time of two new tasks", 4, goal = 2, count = { b, _ -> b.tasks.count { dayOf(it.created) == b.today && it.estimate > 0 } }),
         Quest("call", false, "Сделай звонок из списка «звонки»", "Make a call from the «calls» list", 5, fits = { b -> b.open.any { "calls" in it.contexts } }) { _, l -> l.any { "calls" in it.contexts } },
         Quest("old", false, "Закрой дело, которое ждёт больше недели", "Close a task that's waited over a week", 6, fits = { b -> b.open.any { b.today - dayOf(it.created) >= 7 } }) { b, l -> l.any { b.today - dayOf(it.created) >= 7 } },
         Quest("ontime", false, "Закончи работу вовремя", "Stop work on time", 6, fits = { it.workday(it.today) }) { b, _ -> b.today in b.onTime },
@@ -28,12 +29,13 @@ object Quests {
     )
     private val weekly = listOf(
         Quest("review", true, "Проведи пятничную планёрку", "Hold the Friday review", 20) { b, _ -> b.week in b.s.reviews },
-        Quest("done15", true, "Пятнадцать дел за неделю", "Fifteen tasks this week", 20) { _, l -> l.size >= 15 },
-        Quest("honest3", true, "Три честных дня", "Three honest days", 20) { b, _ -> b.honest.count { it >= b.week } >= 3 },
-        Quest("frogs3", true, "Три трудных дела за неделю", "Three hardest tasks this week", 15) { b, l -> l.count { b.frogEaten(it) } >= 3 },
+        Quest("done15", true, "Пятнадцать дел за неделю", "Fifteen tasks this week", 20, goal = 15, count = { _, l -> l.size }),
+        Quest("honest3", true, "Три честных дня", "Three honest days", 20, goal = 3, count = { b, _ -> b.honest.count { it >= b.week } }),
+        Quest("frogs3", true, "Три трудных дела за неделю", "Three hardest tasks this week", 15, goal = 3, count = { b, l -> l.count { b.frogEaten(it) } }),
         Quest("archive", true, "Сделай отложенное дело", "Do something that was put off", 15, fits = { b -> b.tasks.any { it.shelf > 0 || it.someday } }) { _, l -> l.any { it.shelf > 0 || it.someday } },
         Quest("clean", true, "Ни одного просроченного дела к пятнице", "No overdue tasks by Friday", 20) { b, _ -> b.overdueList.isEmpty() && LocalDate.ofEpochDay(b.today).dayOfWeek.value >= 5 },
-        Quest("folders3", true, "Дела в трёх разных папках", "Tasks in three different folders", 15, fits = { it.folders.count { f -> f.closed == 0L } >= 3 }) { _, l -> l.map { it.folderId }.filter { it > 0 }.distinct().size >= 3 },
+        Quest("folders3", true, "Дела в трёх разных папках", "Tasks in three different folders", 15, fits = { it.folders.count { f -> f.closed == 0L } >= 3 },
+            goal = 3, count = { _, l -> l.map { it.folderId }.filter { it > 0 }.distinct().size }),
         Quest("courier", true, "Закрой поручение у Курьера", "Close one of the Courier's errands", 15, fits = { it.waiting.isNotEmpty() }) { _, l -> l.any { it.waitFor.isNotBlank() } },
     )
     val every: List<Quest> = daily + weekly
@@ -48,7 +50,10 @@ object Quests {
 
     fun key(q: Quest, b: Book) = if (q.weekly) "w:${b.week}:${q.id}" else "d:${b.today}:${q.id}"
     fun chestKey(weekly: Boolean, b: Book) = if (weekly) "w:${b.week}:chest" else "d:${b.today}:chest"
-    fun isDone(q: Quest, b: Book) = q.done(b, if (q.weekly) b.done.filter { it.doneDay >= b.week } else b.doneToday)
+    private fun list(q: Quest, b: Book) = if (q.weekly) b.done.filter { it.doneDay >= b.week } else b.doneToday
+    fun isDone(q: Quest, b: Book) = q.done(b, list(q, b))
+    /** How far a countable quest has got, capped at its goal; null for a yes-or-no one. */
+    fun progress(q: Quest, b: Book): Int? = q.count?.invoke(b, list(q, b))?.coerceAtMost(q.goal)
     fun claimed(q: Quest, b: Book) = key(q, b) in b.s.claimed
     /** Quests done and not yet claimed, for the red dot. */
     fun waiting(b: Book) = (today(b) + week(b)).count { isDone(it, b) && !claimed(it, b) } +
@@ -123,14 +128,14 @@ object Decors {
         Decor("cabinet", "Картотека", "Filing cabinet", 140, 2, .245f, .67f, .07f, back = true),
         Decor("coatrack", "Вешалка со шляпой", "Coat rack", 120, 2, .955f, .995f, .09f),
         Decor("fan", "Вентилятор", "Desk fan", 90, 2, .66f, .548f, .055f, back = true),
-        Decor("map", "Старая карта", "Old map", 130, 3, .25f, .44f, .1f, back = true),
+        Decor("map", "Старая карта", "Old map", 130, 3, .085f, .245f, .085f, back = true),
         Decor("typewriter", "Печатная машинка", "Typewriter", 180, 4, .47f, .548f, .09f, back = true),
         Decor("radio", "Ламповое радио", "Tube radio", 200, 5, .335f, .372f, .065f, back = true),
         Decor("armchair", "Кожаное кресло", "Leather armchair", 220, 5, .93f, .80f, .15f),
         Decor("cactus", "Кактус", "Cactus", 50, 1, .555f, .548f, .035f, back = true),
         Decor("books", "Книжный шкафчик", "Little bookcase", 150, 4, .37f, .995f, .1f),
         Decor("clock", "Часы с маятником", "Pendulum clock", 120, 2, .745f, .45f, .06f, back = true),
-        Decor("painting", "Картина с лесом", "Forest painting", 110, 3, .30f, .095f, .1f, back = true),
+        Decor("painting", "Картина с лесом", "Forest painting", 110, 3, .085f, .168f, .085f, back = true),
         Decor("lights", "Гирлянда", "Fairy lights", 70, 1, .50f, .115f, .34f, back = true),
     )
     val byId = all.associateBy { it.id }
