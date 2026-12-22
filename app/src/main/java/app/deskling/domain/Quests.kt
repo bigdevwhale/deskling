@@ -17,7 +17,7 @@ object Quests {
     private val daily = listOf(
         Quest("done3", false, "Сделай три дела", "Get three things done", 5, goal = 3, count = { _, l -> l.size }),
         Quest("done5", false, "Сделай пять дел", "Get five things done", 8, goal = 5, count = { _, l -> l.size }),
-        Quest("frog", false, "Сделай трудное дело дня", "Do the hardest task of the day", 8) { b, l -> l.any { b.frogEaten(it) } },
+        Quest("frog", false, "Сделай трудное дело дня", "Do the hardest task of the day", 8) { b, _ -> b.frogsIn(b.today, b.today) > 0 },
         Quest("brief", false, "Проведи утреннюю летучку", "Hold the morning briefing", 5, fits = { it.workday(it.today) }) { b, _ -> b.today in b.s.briefs },
         Quest("inbox0", false, "Разбери входящие до нуля", "Get the inbox to zero", 6) { b, _ -> b.inbox.isEmpty() && (b.today in b.s.briefs || b.tasks.any { dayOf(it.created) == b.today }) },
         Quest("hot", false, "Закрой дело из лотка «Горит»", "Close a task from the «On fire» tray", 6, fits = { b -> b.tray(Tray.HOT).isNotEmpty() || b.doneToday.any { b.hot(it) } }) { b, l -> l.any { b.hot(it) } },
@@ -31,7 +31,7 @@ object Quests {
         Quest("review", true, "Проведи пятничную планёрку", "Hold the Friday review", 20) { b, _ -> b.week in b.s.reviews },
         Quest("done15", true, "Пятнадцать дел за неделю", "Fifteen tasks this week", 20, goal = 15, count = { _, l -> l.size }),
         Quest("honest3", true, "Три честных дня", "Three honest days", 20, goal = 3, count = { b, _ -> b.honest.count { it >= b.week } }),
-        Quest("frogs3", true, "Три трудных дела за неделю", "Three hardest tasks this week", 15, goal = 3, count = { b, l -> l.count { b.frogEaten(it) } }),
+        Quest("frogs3", true, "Три трудных дела за неделю", "Three hardest tasks this week", 15, goal = 3, count = { b, _ -> b.frogsIn(b.week, b.today) }),
         Quest("archive", true, "Сделай отложенное дело", "Do something that was put off", 15, fits = { b -> b.tasks.any { it.shelf > 0 || it.someday } }) { _, l -> l.any { it.shelf > 0 || it.someday } },
         Quest("clean", true, "Ни одного просроченного дела к пятнице", "No overdue tasks by Friday", 20) { b, _ -> b.overdueList.isEmpty() && LocalDate.ofEpochDay(b.today).dayOfWeek.value >= 5 },
         Quest("folders3", true, "Дела в трёх разных папках", "Tasks in three different folders", 15, fits = { it.folders.count { f -> f.closed == 0L } >= 3 },

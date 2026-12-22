@@ -46,23 +46,46 @@ private fun open(ctx: Context, task: Long = 0) = PendingIntent.getActivity(ctx, 
 object Alarms {
     const val CH = "remind"
     private const val ACTION = "app.deskling.REMIND"
+    /** Time to ask about an answer that hasn't come (#52). */
+    const val NUDGE = "app.deskling.NUDGE"
 
-    private fun pi(ctx: Context, id: Long, flags: Int = PendingIntent.FLAG_UPDATE_CURRENT) =
-        PendingIntent.getBroadcast(ctx, id.toInt(), Intent(ctx, RemindReceiver::class.java).setAction(ACTION).putExtra("id", id), flags or PendingIntent.FLAG_IMMUTABLE)
+    private fun pi(ctx: Context, id: Long, action: String = ACTION, flags: Int = PendingIntent.FLAG_UPDATE_CURRENT) =
+        PendingIntent.getBroadcast(ctx, id.toInt(), Intent(ctx, RemindReceiver::class.java).setAction(action).putExtra("id", id), flags or PendingIntent.FLAG_IMMUTABLE)
 
     @SuppressLint("ScheduleExactAlarm") // canScheduleExactAlarms() is checked
     fun sync(ctx: Context, t: Task) {
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
-        if (!t.open || t.dropped || t.remind <= System.currentTimeMillis()) { cancel(ctx, t.id); return }
-        val p = pi(ctx, t.id)
-        runCatching {
-            if (android.os.Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t.remind, p)
-            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t.remind, p)
+        val on = t.open && !t.dropped
+        fun set(at: Long, p: PendingIntent) {
+            if (at <= System.currentTimeMillis()) { am.cancel(p); return }
+            runCatching {
+                if (android.os.Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p)
+                else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p)
+            }
         }
+        set(if (on) t.remind else 0, pi(ctx, t.id))
+        set(if (on && t.awaits) t.nudge else 0, pi(ctx, t.id, NUDGE))
+        if (!on || !t.awaits) NotificationManagerCompat.from(ctx).cancel(nudgeId(t.id))
     }
     fun cancel(ctx: Context, id: Long) {
-        ctx.getSystemService(AlarmManager::class.java)?.cancel(pi(ctx, id))
+        ctx.getSystemService(AlarmManager::class.java)?.let { it.cancel(pi(ctx, id)); it.cancel(pi(ctx, id, NUDGE)) }
     }
+    fun nudgeId(id: Long) = id.toInt() + 500_000
+
+    /** «Петров не ответил?» – with «Ответ получен» and «Спрошу завтра» (#52). */
+    @SuppressLint("MissingPermission") // allowed() checks it
+    fun showNudge(ctx: Context, t: Task, by: String) {
+        if (!allowed(ctx)) return
+        lang(ctx)
+        ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CH, tr("Напоминания", "Reminders"), NotificationManager.IMPORTANCE_HIGH))
+        val n = NotificationCompat.Builder(ctx, CH).setSmallIcon(R.drawable.ic_stat).setContentTitle(tr("Ждём ответа: ", "Waiting for: ") + t.people.joinToString(", "))
+            .setContentText(tr("Ответа ещё нет? Пора уточнить – «${t.title}»", "No answer yet? Time to ask – «${t.title}»")).setSubText(by)
+            .setContentIntent(open(ctx, t.id)).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .addAction(0, tr("Ответ получен", "Answered"), pi(ctx, t.id, ANSWERED)).addAction(0, tr("Спрошу завтра", "Ask tomorrow"), pi(ctx, t.id, ASK_LATER)).build()
+        NotificationManagerCompat.from(ctx).notify(nudgeId(t.id), n)
+    }
+    const val ANSWERED = "app.deskling.ANSWERED"
+    const val ASK_LATER = "app.deskling.ASK_LATER"
     suspend fun syncAll(ctx: Context) { ctx.container.dao.taskList().forEach { sync(ctx, it) } }
 
     @SuppressLint("MissingPermission") // allowed() checks it
@@ -72,7 +95,7 @@ object Alarms {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH, tr("Напоминания", "Reminders"), NotificationManager.IMPORTANCE_HIGH))
         fun act(a: String) = PendingIntent.getBroadcast(ctx, (t.id * 10 + a.length).toInt(), Intent(ctx, RemindReceiver::class.java).setAction(a).putExtra("id", t.id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val text = listOfNotNull(if (t.time >= 0) hm(t.time) else null, t.waitFor.takeIf { it.isNotBlank() }?.let { tr("ждём: $it", "waiting for: $it") }, t.note.takeIf { it.isNotBlank() }).joinToString(" · ")
+        val text = listOfNotNull(if (t.time >= 0) hm(t.time) else null, t.waitFor.takeIf { t.awaits }?.let { tr("ждём: $it", "waiting for: $it") }, t.note.takeIf { it.isNotBlank() }).joinToString(" · ")
         val n = NotificationCompat.Builder(ctx, CH).setSmallIcon(R.drawable.ic_stat).setContentTitle(t.title)
             .setContentText(text.ifEmpty { tr("$by напоминает", "$by reminds you") }).setSubText(by)
             .setContentIntent(open(ctx, t.id)).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_REMINDER)
@@ -96,6 +119,12 @@ class RemindReceiver : BroadcastReceiver() {
                 when (i.action) {
                     Alarms.DONE -> { c.complete(t); NotificationManagerCompat.from(ctx).cancel(id.toInt() + 1000) }
                     Alarms.LATER -> { c.saveTask(t.copy(remind = System.currentTimeMillis() + 3_600_000L)); NotificationManagerCompat.from(ctx).cancel(id.toInt() + 1000) }
+                    Alarms.ANSWERED -> c.answer(t) // saving it takes the notification away
+                    Alarms.ASK_LATER -> { c.askOn(t, today() + 1); NotificationManagerCompat.from(ctx).cancel(Alarms.nudgeId(id)) }
+                    Alarms.NUDGE -> if (t.open && !t.dropped && t.awaits) {
+                        lang(ctx)
+                        Alarms.showNudge(ctx, t, c.settings.now().names["courier"] ?: app.deskling.domain.Staff.byId["courier"]?.defaultName ?: "")
+                    }
                     else -> if (t.open && !t.dropped) {
                         lang(ctx)
                         val s = c.settings.now()
@@ -140,7 +169,7 @@ class Daily(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
                 val lines = buildList {
                     add(tr("Сегодня ${count(list.size, "дело", "дела", "дел", "task", "tasks")}", "Today: ${count(list.size, "дело", "дела", "дел", "task", "tasks")}") +
                         if (!sh.fits) tr(" – не влезает, разгрузи табель", " – it doesn't fit, unload the timesheet") else "")
-                    b.frog?.takeIf { it.open }?.let { add(tr("Трудное дело дня: ${it.title}", "Hardest task: ${it.title}")) }
+                    b.frog?.takeIf { it.open }?.let { add(tr("Трудное дело дня: ${b.frogTitle}", "Hardest task: ${b.frogTitle}")) }
                     if (back.isNotEmpty()) add(tr("Архивариус вернул отложенное: ", "The Archivist brought back: ") + back.joinToString(", ") { it.title })
                     if (b.inbox.isNotEmpty()) add(tr("Во входящих: ${b.inbox.size}", "In the inbox: ${b.inbox.size}"))
                 }

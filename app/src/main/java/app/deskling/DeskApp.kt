@@ -11,6 +11,8 @@ import app.deskling.data.SettingsStore
 import app.deskling.data.Spent
 import app.deskling.data.Task
 import app.deskling.data.tagsOf
+import app.deskling.domain.fmtDayShort
+import app.deskling.domain.Moves
 import app.deskling.domain.Book
 import app.deskling.domain.Decors
 import app.deskling.domain.Draft
@@ -111,6 +113,10 @@ class AppContainer(context: Context) {
         // a new task in a folder with a ready list starts with its steps
         if (t.id == 0L && t.checks.isEmpty() && t.folderId > 0) settings.now().let { s -> s.folderLists[t.folderId.toString()]?.let { s.list(it) } }
             ?.let { l -> fixed = fixed.withItems(l.items.map { it to false }) }
+        // a step named the hardest of the day, ticked or unticked (#47): the day is noted, as a step keeps no date of its doing
+        val was = if (t.id == 0L) null else dao.task(t.id)
+        if (was != null && was.frogStep == fixed.frogStep && was.frog == fixed.frog && fixed.frog == clock() && was.stepFrogEaten != fixed.stepFrogEaten)
+            settings.update { it.copy(stepFrogs = if (fixed.stepFrogEaten) it.stepFrogs + fixed.frog else it.stepFrogs - fixed.frog) }
         val id = if (t.id == 0L) dao.insert(fixed.copy(order = (dao.taskList().maxOfOrNull { it.order } ?: 0) + 1)) else { dao.update(fixed); t.id }
         val out = fixed.copy(id = id)
         Alarms.sync(app, out)
@@ -149,17 +155,33 @@ class AppContainer(context: Context) {
     suspend fun drop(t: Task) = saveTask(t.copy(dropped = true))
     suspend fun deleteTask(t: Task) = lock.withLock { dao.deleteTask(t.id); dao.untask(t.id); dao.unpinMemos(t.id); Alarms.cancel(app, t.id); Widgets.refresh(app) }
 
-    private fun next(t: Task, works: (Long) -> Boolean): Task? {
-        if (t.repeat.isEmpty()) return null
-        val base = if (t.day > 0) t.day else if (t.deadline > 0) t.deadline else clock()
-        // any rule (#9): every N days/weeks/months, chosen weekdays, a date or the nth weekday of the month, its first/last working day
-        val n = Repeat.next(t.repeat, base, works) ?: return null
-        val shift = n - base
-        return t.copy(id = 0, done = 0, doneDay = 0, frog = 0, stage = 0, created = nowMs(), checks = t.withItems(t.items.map { it.first to false }, t.steps.associate { it.text to (if (it.day > 0) it.day + shift else 0) },
-            bys = t.steps.associate { it.text to (if (it.by > 0) it.by + shift else 0) }).checks,
-            day = if (t.day > 0) n else 0, deadline = if (t.deadline > 0) t.deadline + shift else 0, until = if (t.until > 0) t.until + shift else 0,
-            remind = if (t.remind > 0) t.remind + shift * 86_400_000L else 0)
+    private fun next(t: Task, works: (Long) -> Boolean): Task? = Moves.next(t, clock(), nowMs(), works = works)
+
+    /** This time of a repeating task is called off (#48): the same task goes on to its next date, nothing is counted as done. */
+    suspend fun skipOnce(t: Task) {
+        val n = Moves.next(t, clock(), nowMs(), clock(), settings.now().routine::works) ?: return
+        saveTask(n.copy(id = t.id, created = t.created, order = t.order))
+        fun day(x: Task) = fmtDayShort(if (x.day > 0) x.day else x.deadline)
+        say(tr("${day(t)} пропускаем, следующий раз – ${day(n)}", "${day(t)} skipped, next time ${day(n)}")) { saveTask(t) }
     }
+    /** One date ahead of a repeating task called off (#48). */
+    suspend fun skipDay(t: Task, day: Long) {
+        saveTask(t.copy(skips = (t.skipped + day).sorted().joinToString(",")))
+        say(tr("${fmtDayShort(day)} не будет: ", "Off on ${fmtDayShort(day)}: ") + t.title) { dao.task(t.id)?.let { saveTask(it.copy(skips = t.skips)) } }
+    }
+
+    /** Put off till [day], today's steps rather than the whole task if it has them (#51); says so if that is past the due date (#53). */
+    suspend fun postpone(t: Task, day: Long, withDue: Boolean = false) {
+        val r = saveTask(Moves.push(t, clock(), day, withDue))
+        val late = r.deadline in 1 until day
+        say((if (day == clock() + 1) tr("На завтра: ", "Tomorrow: ") else tr("На ${fmtDayShort(day)}: ", "To ${fmtDayShort(day)}: ")) + t.title +
+            if (late) tr(" – позже срока (${fmtDayShort(r.deadline)})", " – past its due date (${fmtDayShort(r.deadline)})") else "") { saveTask(t) }
+    }
+
+    /** The answer waited for has come (#52). */
+    suspend fun answer(t: Task) { saveTask(t.copy(answered = clock(), nudge = 0)); say(tr("Ответ получен: ", "Answered: ") + t.title) { saveTask(t) } }
+    /** Not now: ask about the answer on [day]. */
+    suspend fun askOn(t: Task, day: Long) = saveTask(t.copy(nudge = at(day, settings.now().routine.open)))
 
     suspend fun moveTo(t: Task, day: Long) = saveTask(t.copy(day = day, inbox = false, shelf = if (day > 0) 0 else t.shelf, someday = false,
         remind = if (t.time >= 0 && day > 0) at(day, t.time) else if (t.remind > 0 && t.day > 0 && day > 0) t.remind + (day - t.day) * 86_400_000L else t.remind))
@@ -168,11 +190,11 @@ class AppContainer(context: Context) {
     suspend fun someday(t: Task) = saveTask(t.copy(someday = true, day = 0, inbox = false))
     suspend fun setStage(t: Task, stage: Int) = if (stage >= 2) complete(t) else { saveTask(t.copy(stage = stage, inbox = false)); Unit }
 
-    /** One frog a day: naming another takes the mark off the first. */
-    suspend fun setFrog(t: Task?) = lock.withLock {
+    /** One frog a day: naming another takes the mark off the first. [step] – one step of [t] rather than all of it (#47): the task keeps its day. */
+    suspend fun setFrog(t: Task?, step: String = "") = lock.withLock {
         val d = clock()
-        dao.taskList().filter { it.frog == d && it.open }.forEach { dao.update(it.copy(frog = 0)) }
-        if (t != null) dao.update(t.copy(frog = d, day = if (t.day == 0L || t.day > d) d else t.day, inbox = false))
+        dao.taskList().filter { it.frog == d && it.open }.forEach { dao.update(it.copy(frog = 0, frogStep = "")) }
+        if (t != null) dao.update(t.copy(frog = d, frogStep = step, day = if (step.isNotEmpty()) t.day else if (t.day == 0L || t.day > d) d else t.day, inbox = false))
         Widgets.refresh(app)
     }
 

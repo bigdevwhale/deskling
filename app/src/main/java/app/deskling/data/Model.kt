@@ -116,7 +116,20 @@ data class Task(
     val tags: String = "",
     /** Off the clock (#34): an evening talk, a weekend lecture – work, but not overtime and no «stayed late» for the day. */
     @androidx.room.ColumnInfo(defaultValue = "0") val off: Boolean = false,
+    /** When to ask about the answer waited for, if it hasn't come (ms), 0 never (#52). */
+    @androidx.room.ColumnInfo(defaultValue = "0") val nudge: Long = 0,
+    /** The day the answer came, 0 not yet (#52): [waitFor] stays, so it's known whose it was. */
+    @androidx.room.ColumnInfo(defaultValue = "0") val answered: Long = 0,
+    /** The hardest thing of the day is this step and not the whole task (#47); "" the task itself. Goes with [frog]. */
+    @androidx.room.ColumnInfo(defaultValue = "") val frogStep: String = "",
+    /** Dates of a repeating task called off one by one (#48), comma-separated epoch days. */
+    @androidx.room.ColumnInfo(defaultValue = "") val skips: String = "",
 ) {
+    /** Still waiting for somebody's answer. */
+    val awaits get() = waitFor.isNotBlank() && answered == 0L
+    val skipped: Set<Long> get() = skips.split(',').mapNotNull { it.trim().toLongOrNull() }.toSet()
+    /** The step named the hardest is done – ticked, or stamped with its task that day (#47). */
+    val stepFrogEaten get() = frog > 0 && frogStep.isNotEmpty() && (doneDay == frog || steps.any { it.text == frogStep && it.done })
     val open get() = done == 0L
     val tagList: List<String> get() = tagsOf(tags)
     /** Whose answers it waits for (#29): several people, comma-separated in [waitFor]. */
@@ -170,7 +183,8 @@ fun mergeEdits(was: Task, edited: Task, now: Task): Task {
         time = pick { it.time }, deadline = pick { it.deadline }, shelf = pick { it.shelf }, someday = pick { it.someday }, urgent = pick { it.urgent },
         important = pick { it.important }, stage = pick { it.stage }, context = pick { it.context }, estimate = pick { it.estimate }, waitFor = pick { it.waitFor },
         kind = pick { it.kind }, until = pick { it.until }, remind = pick { it.remind }, repeat = pick { it.repeat }, checks = pick { it.checks },
-        done = pick { it.done }, doneDay = pick { it.doneDay }, frog = pick { it.frog }, dropped = pick { it.dropped }, tags = pick { it.tags }, off = pick { it.off })
+        done = pick { it.done }, doneDay = pick { it.doneDay }, frog = pick { it.frog }, dropped = pick { it.dropped }, tags = pick { it.tags }, off = pick { it.off },
+        nudge = pick { it.nudge }, answered = pick { it.answered }, frogStep = pick { it.frogStep }, skips = pick { it.skips })
 }
 
 @Dao
@@ -217,7 +231,7 @@ interface Desk {
     @Insert suspend fun insertMemos(l: List<Memo>)
 }
 
-@Database(entities = [Task::class, Folder::class, Spent::class, Memo::class], version = 5, exportSchema = true)
+@Database(entities = [Task::class, Folder::class, Spent::class, Memo::class], version = 6, exportSchema = true)
 abstract class Db : RoomDatabase() {
     abstract fun dao(): Desk
 
@@ -248,6 +262,15 @@ abstract class Db : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `Memo` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `folderId` INTEGER NOT NULL, `taskId` INTEGER NOT NULL, `text` TEXT NOT NULL, `at` INTEGER NOT NULL)")
             }
         }
-        fun create(ctx: Context) = Room.databaseBuilder(ctx, Db::class.java, "deskling.db").addMigrations(M1_2, M2_3, M3_4, M4_5).build()
+        /** 6: a date to ask about an answer and the answer itself (#52), a step as the hardest thing of the day (#47), repeats called off (#48). */
+        private val M5_6 = object : androidx.room.migration.Migration(5, 6) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `Task` ADD COLUMN `nudge` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `Task` ADD COLUMN `answered` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `Task` ADD COLUMN `frogStep` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `Task` ADD COLUMN `skips` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+        fun create(ctx: Context) = Room.databaseBuilder(ctx, Db::class.java, "deskling.db").addMigrations(M1_2, M2_3, M3_4, M4_5, M5_6).build()
     }
 }

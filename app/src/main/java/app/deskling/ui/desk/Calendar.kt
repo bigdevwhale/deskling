@@ -107,9 +107,11 @@ fun Calendar(b: Book, nav: Nav) {
                 .forEach { t -> Slip(b, t, Modifier.padding(bottom = 6.dp), compact = true, showDay = false) { nav.push(Screen.TaskEdit(t.id)) } }
             list.filter { it.kind == Kind.STEP || it.kind == Kind.REPEAT }.forEach { e ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(RoundedCornerShape(10.dp)).background(C.card2).tap { nav.push(Screen.TaskEdit(e.task.id)) }
-                    .padding(horizontal = 12.dp, vertical = 9.dp)) {
+                    .padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (e.kind == Kind.STEP) tr("Шаг: ${e.text} – из «${e.task.title}»", "Step: ${e.text} – from «${e.task.title}»")
-                        else tr("↻ ${e.text} – повторится", "↻ ${e.text} – repeats"), style = T.body, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        else tr("↻ ${e.text} – повторится", "↻ ${e.text} – repeats"), style = T.body, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    // this one date called off, the rest go on (#48)
+                    if (e.kind == Kind.REPEAT) Text(tr("отменить", "call off"), style = T.smallB.copy(color = C.bad), modifier = Modifier.clip(RoundedCornerShape(8.dp)).tap { c.write { skipDay(e.task, day) } }.padding(horizontal = 8.dp, vertical = 4.dp))
                 }
             }
             if (list.isEmpty()) Text(tr("Пусто.", "Nothing."), style = T.small)
@@ -164,7 +166,7 @@ private fun entriesFor(b: Book, from: Long, to: Long): Map<Long, List<Entry>> {
         if (t.day > 0) {
             if (t.trip) for (d in t.day..t.lastDay) add(d, Entry(t, t.title, Kind.TASK)) else add(t.day, Entry(t, t.title, Kind.TASK))
             // the copies to come of a repeating task (from tomorrow on, never in the past)
-            if (t.repeat.isNotEmpty()) Repeat.days(t.repeat, t.day, maxOf(from, b.today + 1), to, b.r::works).filter { it != t.day }
+            if (t.repeat.isNotEmpty()) Repeat.days(t.repeat, t.day, maxOf(from, b.today + 1), to, b.r::works).filter { it != t.day && it !in t.skipped }
                 .forEach { add(it, Entry(t, t.title, Kind.REPEAT)) }
         }
         if (t.deadline > 0 && t.deadline != t.day) add(t.deadline, Entry(t, t.title, Kind.DUE))

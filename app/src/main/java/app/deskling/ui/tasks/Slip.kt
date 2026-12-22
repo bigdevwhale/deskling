@@ -74,12 +74,12 @@ fun folderColor(b: Book, t: Task): Color = b.folderOf(t)?.let { Color(0xFF000000
 /** The small typed line under a task: when, by when, where, how long, for whom. */
 fun meta(b: Book, t: Task, showDay: Boolean = true): String = buildList {
     if (t.trip && t.until > t.day) add("✈ ${fmtDayShort(t.day)}–${fmtDayShort(t.until)}")
-    else if (showDay && t.day > 0 && t.day != b.today) add(when (t.day - b.today) { 1L -> tr("завтра", "tomorrow"); -1L -> tr("вчера", "yesterday"); else -> fmtDayShort(t.day) })
+    else if (showDay && t.day > 0 && b.comes(t) != b.today) add(when (b.comes(t) - b.today) { 1L -> tr("завтра", "tomorrow"); -1L -> tr("вчера", "yesterday"); else -> fmtDayShort(b.comes(t)) })
     if (t.time >= 0) add(hm(t.time))
     if (t.deadline > 0) add(tr("до ", "by ") + if (t.deadline == b.today) tr("сегодня", "today") else fmtDayShort(t.deadline))
     if (t.shelf > b.today) add(tr("отложено до ", "put off till ") + monthName(LocalDate.ofEpochDay(t.shelf).monthValue, false).let { if (LocalDate.ofEpochDay(t.shelf).dayOfMonth == 1) it else fmtDayShort(t.shelf) })
     if (b.returned(t)) add(tr("вернулось из отложенного", "back from put-off"))
-    if (t.waitFor.isNotBlank()) add(tr("ждём: ", "waiting: ") + t.people.joinToString(", "))
+    if (t.awaits) add(tr("ждём: ", "waiting: ") + t.people.joinToString(", "))
     t.contexts.forEach { add("@" + Contexts.title(it)) }
     if (!b.guessed(t)) add("≈" + minsShort(b.est(t)))
     b.folderOf(t)?.let { add(it.title) }
@@ -119,7 +119,7 @@ fun Slip(b: Book, t: Task, modifier: Modifier = Modifier, compact: Boolean = fal
     }
     // taken back with «Отменить»: the stamp comes off
     androidx.compose.runtime.LaunchedEffect(t.open) { if (t.open) { gone = false; stamp.snapTo(0f); dx.snapTo(0f) } }
-    val leftAction = onLeft ?: { c.write { moveTo(t, b.today + 1); say(tr("На завтра: ", "Tomorrow: ") + t.title) } }
+    val leftAction = onLeft ?: { c.write { postpone(t, b.today + 1) } }
     val canSwipe = swipe && !done
     Box(modifier.fillMaxWidth().onSizeChanged { w = it.width.toFloat() }, contentAlignment = Alignment.Center) {
     if (canSwipe && dx.value != 0f) Row(Modifier.matchParentSize().clip(RoundedCornerShape(16.dp)).background(if (dx.value > 0) C.okSoft else C.blue.copy(alpha = .15f)).padding(horizontal = 16.dp),
@@ -144,7 +144,7 @@ fun Slip(b: Book, t: Task, modifier: Modifier = Modifier, compact: Boolean = fal
         val sz = if (compact) 38.dp else 46.dp
         Box(Modifier.size(sz).clip(CircleShape).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) {
             Mini(clerkOf(b, t), sz * .92f, shiny = clerkShiny(b, t), frame = if (stamp.value > .3f || done) 4 else if (overdue) 1 else 2)
-            if (t.frog == b.today && t.open) Pic("ic_frog", sz * .42f, Modifier.align(Alignment.BottomEnd))
+            if (b.isFrog(t) && t.open) Pic("ic_frog", sz * .42f, Modifier.align(Alignment.BottomEnd))
             if (t.trip) Pic("ic_suitcase", sz * .42f, Modifier.align(Alignment.BottomEnd))
         }
         Column(Modifier.weight(1f).padding(start = 10.dp, end = 6.dp)) {
@@ -195,13 +195,13 @@ fun Things(b: Book, t: Task, showDay: Boolean, overdue: Boolean, onItems: (() ->
     Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (overdue) Text(tr("просрочено", "overdue"), style = T.tiny.copy(color = Color.White), modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(C.bad).padding(horizontal = 5.dp, vertical = 1.dp))
         if (t.trip && t.until > t.day) Text("${fmtDayShort(t.day)}–${fmtDayShort(t.until)}", style = T.smallB.copy(color = mute))
-        else if (showDay && t.day > 0 && t.day != b.today && !overdue) Text(when (t.day - b.today) { 1L -> tr("завтра", "tomorrow"); else -> fmtDayShort(t.day) }, style = T.smallB.copy(color = mute))
+        else if (showDay && t.day > 0 && b.comes(t) != b.today && !overdue) Text(when (b.comes(t) - b.today) { 1L -> tr("завтра", "tomorrow"); else -> fmtDayShort(b.comes(t)) }, style = T.smallB.copy(color = mute))
         if (t.time >= 0) Text(hm(t.time), style = T.smallB.copy(color = C.ink))
         t.contexts.forEach { k -> contextIcon(k)?.let { Pic(it, 16.dp) } ?: Text("@" + Contexts.title(k), style = T.small) }
         if (!b.guessed(t)) Text("≈" + minsShort(b.est(t)), style = T.small)
         t.tagList.take(2).forEach { Text("#$it", style = T.smallB.copy(color = C.acc), maxLines = 1) }
         if (t.deadline > 0 && !overdue) Text(tr("до ", "by ") + if (t.deadline == b.today) tr("сегодня", "today") else fmtDayShort(t.deadline), style = T.small.copy(color = if (t.open && t.deadline - b.today <= 1) C.bad else mute)) // a done task's date no longer burns (#43)
-        if (t.waitFor.isNotBlank()) Text(tr("ждём: ", "waiting: ") + t.waitFor, style = T.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (t.awaits) Text(tr("ждём: ", "waiting: ") + t.waitFor, style = T.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (t.shelf > b.today) Text(tr("до ", "till ") + monthName(LocalDate.ofEpochDay(t.shelf).monthValue, false), style = T.small)
         if (t.items.isNotEmpty()) Text("☑ ${t.items.count { it.second }}/${t.items.size}" + if (onItems != null) (if (unfolded) " ▴" else " ▾") else "",
             style = if (onItems != null) T.smallB.copy(color = C.acc) else T.small,
@@ -243,10 +243,10 @@ fun NowCard(b: Book, t: Task, onOpen: () -> Unit) {
         .clip(RoundedCornerShape(14.dp)).background(C.card).tap(onOpen), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(width = 96.dp, height = 104.dp).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) {
             app.deskling.ui.art.Creature(clerkOf(b, t), 3, 92.dp, shiny = clerkShiny(b, t))
-            if (t.frog == b.today) Pic("ic_frog", 30.dp, Modifier.align(Alignment.TopStart).padding(4.dp))
+            if (b.isFrog(t)) Pic("ic_frog", 30.dp, Modifier.align(Alignment.TopStart).padding(4.dp))
         }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Text(if (t.frog == b.today) tr("Трудное – начни с него", "The hardest – start with it") else if (b.overdue(t)) tr("Хвост со вчера", "Left from before") else tr("Сейчас", "Now"),
+            Text(if (b.isFrog(t)) tr("Трудное – начни с него", "The hardest – start with it") else if (b.overdue(t)) tr("Хвост со вчера", "Left from before") else tr("Сейчас", "Now"),
                 style = T.handS.copy(color = if (b.overdue(t)) C.bad else C.mute))
             Text(t.title, style = T.h3, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Things(b, t, showDay = false, overdue = false)

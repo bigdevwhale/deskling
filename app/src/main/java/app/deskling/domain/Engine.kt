@@ -107,22 +107,39 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
         return t.day in 1 until today && t.lastDay < today
     }
     /** Today's list: planned for today or before (an unfinished trip too), due today or overdue, or just back from the shelf. */
-    fun onToday(t: Task) = !t.inbox && !shelved(t) && !t.someday && (t.day in 1..today || t.deadline in 1..today || returned(t))
+    fun onToday(t: Task) = !t.inbox && !shelved(t) && !t.someday && ((t.day in 1..today && !rests(t)) || t.deadline in 1..today || returned(t))
+    /**
+     * Begun, but all that is left is laid out over the days ahead (#50): nothing to do on it today. A trip, a thing at an hour today
+     * and the hardest task of the day stay in sight.
+     */
+    fun rests(t: Task): Boolean {
+        if (!t.open || t.trip || isFrog(t) || (t.day == today && t.time >= 0)) return false
+        val left = t.steps.filter { !it.done }
+        return left.isNotEmpty() && left.all { it.day > today && it.by !in 1..today }
+    }
+    /** The day [t] comes up next: its own, or its nearest step's while it rests (#50). */
+    fun comes(t: Task): Long = if (t.day in 1..today && rests(t)) t.steps.filter { !it.done }.minOf { it.day } else t.day
     fun hot(t: Task) = t.urgent && t.important
+    /** The hardest thing today: the task, or its step not done yet (#47). */
+    fun isFrog(t: Task): Boolean = t.frog == today && (t.frogStep.isEmpty() || (t.open && t.steps.any { it.text == t.frogStep && !it.done }))
 
     val inbox = open.filter { it.inbox }.sortedByDescending { it.created }
-    val frog: Task? = tasks.firstOrNull { it.frog == today && !it.dropped }
-    private fun order(t: Task): Long = (if (t.frog == today) 0L else 1L) * 10_000_000L +
+    val frog: Task? = tasks.filter { isFrog(it) && !it.dropped }.let { l -> l.firstOrNull { it.open } ?: l.firstOrNull() }
+    /** What the hardest thing is called: the step's words when it's a step. */
+    val frogTitle: String get() = frog?.let { it.frogStep.ifEmpty { it.title } } ?: ""
+    private fun order(t: Task): Long = (if (isFrog(t)) 0L else 1L) * 10_000_000L +
         (if (overdue(t)) 0L else 1L) * 1_000_000L + (if (t.time >= 0) t.time.toLong() else 5000L) * 100L + (if (hot(t)) 0 else if (t.important) 1 else 2)
     val todayList = open.filter { onToday(it) }.sortedBy { order(it) }
     val doneToday = done.filter { it.doneDay == today }
     val overdueList = open.filter { overdue(it) && !it.inbox }
-    val soon = open.filter { !it.inbox && !shelved(it) && !it.someday && !onToday(it) && (it.day > today || it.deadline > today) }
-        .sortedBy { if (it.day > 0) it.day else it.deadline }
-    val waiting = open.filter { it.waitFor.isNotBlank() && !it.inbox }
+    val soon = open.filter { !it.inbox && !shelved(it) && !it.someday && !onToday(it) && (it.day > today || it.deadline > today || comes(it) > today) }
+        .sortedBy { if (it.day > 0) comes(it) else it.deadline }
+    val waiting = open.filter { it.awaits && !it.inbox }
+    /** Those whose answer it is time to ask about (#52). */
+    val nudges = waiting.filter { it.nudge > 0 && dayOf(it.nudge) <= today }
     val shelf = open.filter { shelved(it) }.sortedBy { it.shelf }
     val someday = open.filter { it.someday && !it.inbox }
-    val anytime = open.filter { !it.inbox && it.day == 0L && it.deadline == 0L && !shelved(it) && !returned(it) && !it.someday && it.waitFor.isBlank() }
+    val anytime = open.filter { !it.inbox && it.day == 0L && it.deadline == 0L && !shelved(it) && !returned(it) && !it.someday && !it.awaits }
     val trips = open.filter { it.trip && it.lastDay >= today }.sortedBy { it.day }
     /** A trip on now or in the next three days: the suitcase stands by the desk. */
     val tripNear = trips.firstOrNull { it.day <= today + 3 }
@@ -157,7 +174,7 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
     private fun span(t: Task) = if (t.estimate > 0) t.estimate else 60
     /** Today's steps and the ones left from earlier days, oldest first. */
     val stepsDue: List<Pair<Task, app.deskling.data.Step>> get() = open.flatMap { t -> t.steps.filter { !it.done && (it.day in 1..today || it.by in 1..today) }.map { t to it } }
-        .sortedBy { s -> listOf(s.second.day, s.second.by).filter { it > 0 }.min() }
+        .sortedBy { s -> if (isFrog(s.first) && s.first.frogStep == s.second.text) 0L else listOf(s.second.day, s.second.by).filter { it > 0 }.min() }
     fun folderOf(t: Task) = folderById[t.folderId]
     fun inFolder(f: Folder) = tasks.filter { it.folderId == f.id && !it.dropped }
 
@@ -242,7 +259,7 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
         if (ev > 0) parts += Part("event", tr("Встречи", "Meetings"), ev)
         val taken = parts.sumOf { it.minutes }
         val free = (awake - taken).coerceAtLeast(0)
-        val list = if (day < today) done.filter { it.doneDay == day } else (on(day) + (if (day == today) open.filter { onToday(it) && it.day != today } else emptyList()) + stepped(day)).filter { !aside(it, day) }
+        val list = if (day < today) done.filter { it.doneDay == day } else (on(day).filter { day != today || !rests(it) } + (if (day == today) open.filter { onToday(it) && it.day != today } else emptyList()) + stepped(day)).filter { !aside(it, day) }
         val planned = list.distinctBy { it.id }.filter { !it.trip }.sumOf { if (day < today) est(it) else load(it, day) }
         // today: only what is left of the waking day, in proportion
         val left = if (day != today) -1 else {
@@ -268,7 +285,7 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
         val sh = sheet(day); var over = sh.over
         if (over <= 0) return emptyList()
         // a task whose steps keep their own days doesn't move as a whole
-        val movable = sh.tasks.filter { it.open && !hot(it) && it.time < 0 && !it.trip && it.frog != today && it.deadline != day && it.steps.none { s -> s.day > 0 } }
+        val movable = sh.tasks.filter { it.open && !hot(it) && it.time < 0 && !it.trip && !isFrog(it) && it.deadline != day && it.steps.none { s -> s.day > 0 } }
             .sortedWith(compareBy<Task> { if (it.important) 1 else 0 }.thenByDescending { it.created })
         val room = HashMap<Long, Int>()
         val out = ArrayList<Pair<Task, Long>>()
@@ -291,13 +308,15 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
     val doneByDay: Map<Long, List<Task>> = done.groupBy { it.doneDay }
     val firstDay: Long = minOf(tasks.minOfOrNull { dayOf(it.created) } ?: today, folders.minOfOrNull { it.since } ?: today)
 
+    /** [t] has steps laid out past [d]: going on after that day isn't being left behind (#50). */
+    private fun ahead(t: Task, d: Long) = t.steps.any { it.day > d }
     /** Days nothing was left behind and the work fit the free hours. */
     val honest: Set<Long> = run {
         val out = HashSet<Long>()
         val last = if (nowMin >= r.close) today else today - 1
         for ((d, l) in doneByDay) {
             if (d > last || d < firstDay) continue
-            val left = open.any { it.day == d && !it.trip && !it.off } || tasks.any { it.dropped.not() && it.done > 0 && it.day == d && it.doneDay > d }
+            val left = open.any { it.day == d && !it.trip && !it.off && !ahead(it, d) } || tasks.any { it.dropped.not() && it.done > 0 && it.day == d && it.doneDay > d && !ahead(it, d) }
             if (left) continue
             if (l.filter { !it.trip && !it.off }.sumOf { est(it) } <= sheet(d).free) out += d
         }
@@ -311,8 +330,10 @@ class Book(val tasks: List<Task>, val folders: List<Folder>, val s: Settings, va
         while (d < today) { if (!workday(d) && doneByDay[d]?.all { it.off } != false && (1..6).any { doneByDay[d - it] != null }) n++; d++ }
         n
     }
-    fun frogEaten(t: Task) = t.frog > 0 && t.doneDay == t.frog
-    val frogs = done.count { frogEaten(it) }
+    fun frogEaten(t: Task) = t.frog > 0 && t.frogStep.isEmpty() && t.doneDay == t.frog
+    /** The hardest things done from [from] to [to]: tasks, and steps of longer ones (#47). */
+    fun frogsIn(from: Long, to: Long) = doneIn(from, to).count { frogEaten(it) } + s.stepFrogs.count { it in from..to }
+    val frogs = done.count { frogEaten(it) } + s.stepFrogs.size
     val calls = done.count { "calls" in it.contexts }
     val early = done.count { minuteOf(it.done) < 10 * 60 }
     val big = done.count { it.estimate >= 120 }

@@ -106,7 +106,7 @@ object DemoSeed {
                 checks = "1" + s("Собрать замеры", "Gather the measurements") + "\n0[${t + 1}]" + s("Смета от сметчика", "The estimate from the estimator") +
                     "\n0{${t + 3}}" + s("Свести выводы", "Sum up the findings") + "\n0" + s("Вычитать и подписать", "Proofread and sign")),
             open(s("Паспорт здания", "The building passport"), "stamp", 0, -1, 0, wait = s("архив БТИ", "the land registry"), created = 9),
-            open(s("Подписанный договор", "The signed contract"), "telegram", 0, -1, 0, wait = s("Петров", "Peters"), created = 5),
+            open(s("Подписанный договор", "The signed contract"), "telegram", 0, -1, 0, wait = s("Петров", "Peters"), created = 5).copy(nudge = ms(t, 9 * 60)),
             open(s("Составить заключение по старому корпусу", "Write up the old building"), "stamp", shelf = firstOfNext, est = 240, created = 20),
             open(s("Курсы повышения квалификации", "A refresher course"), shelf = LocalDate.ofEpochDay(t).plusMonths(2).withDayOfMonth(1).toEpochDay(), created = 30),
             open(s("Написать статью про обследования", "Write an article on surveys"), someday = true, created = 40),

@@ -139,7 +139,7 @@ private fun word(b: Book, nav: Nav): Word? {
         b.briefDue -> Word(sec, tr("Доброе утро! Начнём с летучки?", "Good morning! Start with the briefing?")) { nav.push(Screen.Briefing) }
         !sh.fits && sh.planned > 0 -> Word(if (post("clockmaker").hatched) post("clockmaker") else sec,
             tr("Сегодня не влезает: план ${minsShort(sh.planned)}, свободно ${minsShort(maxOf(0, sh.left))}", "Today doesn't fit: ${minsShort(sh.planned)} planned, ${minsShort(maxOf(0, sh.left))} free")) { nav.tab = 1; nav.view = 4 }
-        b.frog?.open == true -> Word(sec, tr("Трудное дело дня: «${b.frog.title}». Начни с него!", "Hardest task of the day: «${b.frog.title}». Start with it!")) { nav.push(Screen.TaskEdit(b.frog.id)) }
+        b.frog?.open == true -> Word(sec, tr("Трудное дело дня: «${b.frogTitle}». Начни с него!", "Hardest task of the day: «${b.frogTitle}». Start with it!")) { nav.push(Screen.TaskEdit(b.frog.id)) }
         b.reviewDue && post("accountant").hatched -> Word(post("accountant"), tr("Пятница! Сведём итоги недели?", "It's Friday! Shall we balance the week?")) { nav.push(Screen.Review) }
         b.reviewDue -> Word(sec, tr("Пятница! Пора на планёрку – подведём итоги недели.", "Friday! Time for the review – let's sum up the week.")) { nav.push(Screen.Review) }
         b.inbox.isNotEmpty() -> Word(sec, tr("Во входящих ${b.inbox.size}. Разберём?", "${b.inbox.size} in the inbox. Sort them?")) { nav.push(Screen.Briefing) }

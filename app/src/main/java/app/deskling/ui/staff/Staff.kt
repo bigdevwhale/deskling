@@ -163,7 +163,6 @@ private fun StampBook(b: Book) {
 private fun Report(b: Book, nav: Nav) {
     val w0 = b.week; val w1 = w0 - 7
     val now = b.doneIn(w0, w0 + 6); val last = b.doneIn(w1, w1 + 6)
-    fun frogs(l: List<app.deskling.data.Task>) = l.count { b.frogEaten(it) }
     fun honest(from: Long, to: Long) = b.honest.count { it in from..to }
     fun time(l: List<app.deskling.data.Task>) = l.sumOf { b.est(it) }
     val acc = b.posts.first { it.kind.id == "accountant" }
@@ -180,7 +179,7 @@ private fun Report(b: Book, nav: Nav) {
         listOf(
             tr("Сделано дел", "Tasks done") to (fmt(now.size) to fmt(last.size)),
             tr("Часов работы", "Hours of work") to (app.deskling.domain.fmt1(time(now) / 60.0) to app.deskling.domain.fmt1(time(last) / 60.0)),
-            tr("Трудных – первыми", "Hardest first") to (fmt(frogs(now)) to fmt(frogs(last))),
+            tr("Трудных – первыми", "Hardest first") to (fmt(b.frogsIn(w0, w0 + 6)) to fmt(b.frogsIn(w1, w1 + 6))),
             tr("Честных дней", "Honest days") to (fmt(honest(w0, w0 + 6)) to fmt(honest(w1, w1 + 6))),
             tr("Домой вовремя", "Home on time") to (fmt(b.onTime.count { it >= w0 }) to fmt(b.onTime.count { it in w1 until w0 })),
             tr("Хвостов сейчас", "Overdue now") to (fmt(b.overdueList.size) to "–"),

@@ -104,6 +104,7 @@ data class Settings(
     val lists: List<Checklist> = emptyList(),    // ready lists of steps
     val folderLists: Map<String, String> = emptyMap(), // folder id → the ready list its new tasks start with
     val lamp: Boolean = true,                    // the green lamp on the desk is lit (#20)
+    val stepFrogs: Set<Long> = emptySet(),       // days the hardest thing was a step, and it was done (#47)
 ) {
     fun list(name: String) = lists.firstOrNull { it.name.equals(name, true) }
     fun json(): JSONObject = JSONObject().apply {
@@ -114,7 +115,7 @@ data class Settings(
         put("routine", routine.json()); put("briefs", JSONArray(briefs.toList())); put("reviews", JSONArray(reviews.toList()))
         put("contexts", JSONArray(contexts)); put("digest", digest); put("closing", closing)
         put("sent", JSONObject().apply { sent.forEach { (k, v) -> put(k, v) } }); put("returned", JSONArray(returned.toList())); put("money", money)
-        put("lists", JSONArray(lists.map { it.json() })); put("folderLists", JSONObject().apply { folderLists.forEach { (k, v) -> put(k, v) } }); put("lamp", lamp)
+        put("lists", JSONArray(lists.map { it.json() })); put("folderLists", JSONObject().apply { folderLists.forEach { (k, v) -> put(k, v) } }); put("lamp", lamp); put("stepFrogs", JSONArray(stepFrogs.toList()))
     }
 
     companion object {
@@ -128,7 +129,7 @@ data class Settings(
                 strs("names"), list("shiny").toSet(), Routine.of(j.optJSONObject("routine")), longs("briefs"), longs("reviews"), list("contexts"),
                 j.optBoolean("digest", true), j.optBoolean("closing", true),
                 j.optJSONObject("sent")?.let { o -> o.keys().asSequence().associateWith { o.getLong(it) } } ?: emptyMap(), longs("returned"), j.optString("money"),
-                j.optJSONArray("lists")?.let { a -> (0 until a.length()).map { Checklist.of(a.getJSONObject(it)) } } ?: emptyList(), strs("folderLists"), j.optBoolean("lamp", true))
+                j.optJSONArray("lists")?.let { a -> (0 until a.length()).map { Checklist.of(a.getJSONObject(it)) } } ?: emptyList(), strs("folderLists"), j.optBoolean("lamp", true), longs("stepFrogs"))
         }
     }
 }

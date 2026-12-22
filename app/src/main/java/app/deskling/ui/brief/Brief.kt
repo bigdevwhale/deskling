@@ -194,17 +194,18 @@ private fun Stat(value: String, label: String, pic: String, modifier: Modifier) 
 
 /** Tasks as tiles with their clerks, to pick from (the hardest of the day, what matters next week). */
 @Composable
-private fun PickTiles(b: Book, list: List<Task>, isOn: (Task) -> Boolean, mark: String, onTap: (Task) -> Unit) {
+private fun PickTiles(b: Book, list: List<Pair<Task, String>>, isOn: (Task, String) -> Boolean, mark: String, onTap: (Task, String) -> Unit) {
     list.chunked(2).forEach { row ->
         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            row.forEach { t ->
-                val on = isOn(t)
+            row.forEach { (t, step) -> // with a step it is that step of the task (#47)
+                val on = isOn(t, step)
                 val tint = b.folderOf(t)?.let { Color(0xFF000000 or it.color) } ?: C.acc
                 Box(Modifier.weight(1f)) {
-                    Column(Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(16.dp)).background(if (on) C.okSoft else C.card)
-                        .border(if (on) 2.dp else 0.dp, if (on) C.ok else Color.Transparent, RoundedCornerShape(16.dp)).tap { onTap(t) }.padding(10.dp)) {
+                    Column(Modifier.fillMaxWidth().height(if (row.any { it.second.isNotEmpty() }) 126.dp else 112.dp).clip(RoundedCornerShape(16.dp)).background(if (on) C.okSoft else C.card)
+                        .border(if (on) 2.dp else 0.dp, if (on) C.ok else Color.Transparent, RoundedCornerShape(16.dp)).tap { onTap(t, step) }.padding(10.dp)) {
                         Box(Modifier.size(40.dp).clip(CircleShape).background(tint.copy(alpha = .16f)), contentAlignment = Alignment.BottomCenter) { Mini(clerkOf(b, t), 38.dp, shiny = clerkShiny(b, t)) }
-                        Text(t.title, style = T.smallB, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                        Text(step.ifEmpty { t.title }, style = T.smallB, maxLines = if (step.isEmpty()) 3 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                        if (step.isNotEmpty()) Text(tr("шаг из «${t.title}»", "a step of «${t.title}»"), style = T.tiny, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (on) Pic(mark, 34.dp, Modifier.align(Alignment.TopEnd).padding(6.dp))
                 }
@@ -233,8 +234,10 @@ fun BriefingPage(b: Book, nav: Nav) {
             1 -> Plan(b, nav, onNext = { step = 2 })
             2 -> {
                 Says(b, "secretary", tr("Какое дело сегодня самое трудное или неприятное? С него и начнём – дальше будет легче.", "Which task today is the hardest? We start with it – the rest gets easier."))
-                if (b.todayList.isEmpty()) Text(tr("На сегодня нет дел – трудных тоже.", "No tasks today – no hard ones either."), style = T.body.copy(color = C.mute))
-                PickTiles(b, b.todayList.take(8), { it.frog == b.today }, "ic_frog") { t -> c.write { setFrog(if (t.frog == b.today) null else t) } }
+                val steps = b.stepsDue.map { (t, s) -> t to s.text }.distinct().take(8)
+                if (b.todayList.isEmpty() && steps.isEmpty()) Text(tr("На сегодня нет дел – трудных тоже.", "No tasks today – no hard ones either."), style = T.body.copy(color = C.mute))
+                fun on(t: Task, step: String) = b.isFrog(t) && t.frogStep == step
+                PickTiles(b, b.todayList.take(8).map { it to "" } + steps, ::on, "ic_frog") { t, step -> c.write { if (on(t, step)) setFrog(null) else setFrog(t, step) } }
                 Spacer(Modifier.height(10.dp))
                 Btn(tr("Дальше", "Next"), Modifier.fillMaxWidth()) { step = 3 }
             }
@@ -244,7 +247,7 @@ fun BriefingPage(b: Book, nav: Nav) {
                 val sh = b.sheet(b.today)
                 Finale("secretary", tr("Летучка окончена!", "Briefing over!"), listOfNotNull(
                     tr("На сегодня: ${b.todayList.size} · примерно ${minsShort(sh.planned)}", "Today: ${b.todayList.size} · about ${minsShort(sh.planned)}"),
-                    b.frog?.takeIf { it.open }?.let { tr("Начинаем с «${it.title}»", "We start with «${it.title}»") },
+                    b.frog?.takeIf { it.open }?.let { tr("Начинаем с «${b.frogTitle}»", "We start with «${b.frogTitle}»") },
                     if (sh.fits) tr("День влезает в свободные часы", "The day fits the free hours") else tr("День плотный – береги силы", "A full day – pace yourself"),
                     b.inbox.size.takeIf { it > 0 }?.let { tr("Во входящих осталось $it", "$it still in the inbox") },
                 ), if (first) tr("+3 скрепки", "+3 paperclips") else null, tr("К делам", "To work")) { nav.pop(); nav.tab = 0 }
@@ -320,11 +323,22 @@ private fun Plan(b: Book, nav: Nav, onNext: () -> Unit) {
     val cap = maxOf(0, if (sh.left >= 0) sh.left else sh.free)
     val over = sh.planned > cap
     Says(b, "clockmaker", when {
-        b.todayList.isEmpty() -> tr("На сегодня ничего. Свободно ${minsShort(cap)} – можно взять что-то из «Без даты».", "Nothing for today. ${minsShort(cap)} free – take something from «Anytime».")
+        b.todayList.isEmpty() && sh.tasks.isEmpty() -> tr("На сегодня ничего. Свободно ${minsShort(cap)} – можно взять что-то из «Без даты».", "Nothing for today. ${minsShort(cap)} free – take something from «Anytime».")
         over -> tr("Дел на ${minsShort(sh.planned)}, а свободно ${minsShort(cap)}. Давай что-то перенесём.", "${minsShort(sh.planned)} of tasks, ${minsShort(cap)} free. Let's move something.")
         else -> tr("Дел на ${minsShort(sh.planned)}, свободно ${minsShort(cap)}. Влезает!", "${minsShort(sh.planned)} of tasks, ${minsShort(cap)} free. It fits!")
     }, if (over) 1 else 4)
-    if (b.todayList.isNotEmpty()) {
+    var late by remember { mutableStateOf<Task?>(null) }
+    late?.let { t ->
+        // tomorrow is past the due date (#53): the date goes along, or only the work does
+        Popup({ late = null }) {
+            Text(tr("Завтра будет уже позже срока", "Tomorrow is past the due date"), style = T.h2)
+            Text(tr("«${t.title}». Перенести срок вместе с делом? Если оставить срок как есть, дело будет считаться просроченным.", "«${t.title}». Move the due date along? If it stays, the task will count as overdue."),
+                style = T.body, modifier = Modifier.padding(top = 6.dp, bottom = 14.dp))
+            Btn(tr("Перенести вместе со сроком", "Move the due date too"), Modifier.fillMaxWidth()) { late = null; c.write { postpone(t, b.today + 1, withDue = true) } }
+            app.deskling.ui.components.Ghost(tr("Срок оставить", "Keep the due date"), Modifier.fillMaxWidth().padding(top = 8.dp)) { late = null; c.write { postpone(t, b.today + 1) } }
+        }
+    }
+    if (b.todayList.isNotEmpty() || sh.tasks.isNotEmpty()) {
         // the day as a bar: each task a block as long as it takes, the free time ends at the line
         val scale = maxOf(sh.planned, cap, 1)
         // each task by what it asks of today: only today's steps of a task laid out over days (#21);
@@ -366,8 +380,9 @@ private fun Plan(b: Book, nav: Nav, onNext: () -> Unit) {
                             (if (today > 0 && b.guessed(t)) tr(" · время не указано, беру ${minsShort(b.est(t))}", " · no time given, taking ${minsShort(b.est(t))}") else "") +
                             (if (t.day > b.today) tr(" · шаг на сегодня", " · a step today") else ""), style = T.tiny)
                     }
-                    if (!b.hot(t) && t in b.todayList) Text(tr("завтра →", "tomorrow →"), style = T.smallB.copy(color = C.blue),
-                        modifier = Modifier.clip(RoundedCornerShape(50)).background(C.blue.copy(alpha = .1f)).tap { c.write { moveTo(t, b.today + 1) } }.padding(horizontal = 10.dp, vertical = 6.dp))
+                    // every one of them can go to tomorrow (#51); a task here for its step today sends on just the step
+                    if (!t.trip || t in b.todayList) Text(tr("завтра →", "tomorrow →"), style = T.smallB.copy(color = C.blue),
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(C.blue.copy(alpha = .1f)).tap { if (app.deskling.domain.Moves.pastDue(t, b.today, b.today + 1)) late = t else c.write { postpone(t, b.today + 1) } }.padding(horizontal = 10.dp, vertical = 6.dp))
                 }
             }
         }
@@ -410,7 +425,8 @@ fun ReviewPage(b: Book, nav: Nav) {
                 Says(b, "courier", if (b.waiting.isEmpty()) tr("Никого не ждём.", "We're not waiting on anyone.") else tr("Вот кого мы ждём. Ответили?", "Here's who we're waiting on. Did they answer?"),
                     if (b.waiting.isEmpty()) 4 else 3)
                 Sorter(b, b.waiting, acts = { t -> listOf(
-                    Act("ic_stamp", tr("Ответили", "Answered"), tr("готово", "done"), C.ok) { c.write { done(t, tr("Исполнено: ", "Done: ") + t.title) } },
+                    Act("ic_stamp", tr("Ответили", "Answered"), tr("дело закрыть", "close the task"), C.ok) { c.write { done(t, tr("Исполнено: ", "Done: ") + t.title) } },
+                    Act("ic_scroll", tr("Ответ есть", "Got it"), tr("дело ещё идёт", "task goes on"), C.ok) { c.write { answer(t) } },
                     Act("ic_bell", tr("Напомнить", "Nudge"), tr("в понедельник", "on Monday")) { c.write { moveTo(t, mon) } },
                     Act("ic_envelope", tr("Ещё ждём", "Still waiting"), tr("оставить", "leave it")) {},
                     Act("prop_basket", tr("Не нужно", "Not needed"), tr("в корзину", "drop it"), C.bad) { c.write { drop(t) } },
@@ -434,7 +450,7 @@ fun ReviewPage(b: Book, nav: Nav) {
                 val pool = remember { (b.tray(app.deskling.domain.Tray.MAIN) + b.anytime + b.soon.filter { it.day in mon..mon + 6 }).distinctBy { it.id }.take(12) }
                 var picked by remember { mutableStateOf(setOf<Long>()) }
                 if (pool.isEmpty()) Text(tr("Пока нечего выбрать – запиши, что предстоит.", "Nothing to pick yet – jot down what's coming."), style = T.body.copy(color = C.mute))
-                PickTiles(b, pool, { it.id in picked }, "ic_stamp") { t -> picked = if (t.id in picked) picked - t.id else if (picked.size < 3) picked + t.id else picked }
+                PickTiles(b, pool.map { it to "" }, { t, _ -> t.id in picked }, "ic_stamp") { t, _ -> picked = if (t.id in picked) picked - t.id else if (picked.size < 3) picked + t.id else picked }
                 Text(tr("Выбрано ${picked.size} из 3", "${picked.size} of 3 picked"), style = T.smallB.copy(color = C.mute), modifier = Modifier.padding(vertical = 6.dp))
                 Btn(tr("Готово", "Done"), Modifier.fillMaxWidth()) {
                     chosen = pool.filter { it.id in picked }
@@ -468,7 +484,7 @@ private fun Week(b: Book, onNext: () -> Unit) {
         else tr("Вот твоя неделя. Хорошо поработали!", "Here's your week. Good work!"), 4)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Stat("${w.size}", tr("дел сделано", "tasks done"), "ic_stamp", Modifier.weight(1f))
-        Stat("${w.count { b.frogEaten(it) }}", tr("раз начинали с трудного", "hard ones first"), "ic_frog", Modifier.weight(1f))
+        Stat("${b.frogsIn(b.week, b.week + 6)}", tr("раз начинали с трудного", "hard ones first"), "ic_frog", Modifier.weight(1f))
     }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Stat("${b.honest.count { it >= b.week }}", tr("дней без перегруза", "days without overload"), "prop_candle", Modifier.weight(1f))

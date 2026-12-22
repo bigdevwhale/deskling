@@ -90,6 +90,9 @@ import java.time.ZoneId
 fun hrs(m: Int): String { val h = m / 60; val r = m % 60
     return when { h == 0 -> tr("$r м", "${r}m"); r == 0 -> tr("$h ч", "${h}h"); else -> tr("$h ч $r м", "${h}h ${r}m") } }
 
+/** A long total: from a hundred hours on the minutes are left out («157 ч», «1 240 ч»), so it fits the dial (#46). */
+fun big(m: Int): String = if (m < 6_000) hrs(m) else fmt(m / 60) + tr(" ч", "h")
+
 /** The running time as «1:05:23». */
 fun clock(ms: Long): String { val s = (ms / 1000).coerceAtLeast(0); return "${s / 3600}:${(s / 60 % 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}" }
 
@@ -160,6 +163,13 @@ fun TimeScreen(b: Book, nav: Nav) {
     val ctx = LocalContext.current
     val c0 = ctx.container
     var period by rememberSaveable { mutableStateOf(1) }
+    // «Период» (#46): any month or year, paged by the arrows, or all the time there is
+    var span by rememberSaveable { mutableStateOf(0) } // 0 a month, 1 a year, 2 everything
+    var back by rememberSaveable { mutableStateOf(1) } // months back from this one
+    val month0 = LocalDate.ofEpochDay(b.today).withDayOfMonth(1)
+    val first = remember(b.spents) { b.spents.minOfOrNull { b.dayOfSpent(it) }?.let { LocalDate.ofEpochDay(it).withDayOfMonth(1) } ?: month0 }
+    val most = (java.time.temporal.ChronoUnit.MONTHS.between(first, month0).toInt()).coerceAtLeast(0)
+    val shown = month0.minusMonths(back.coerceIn(0, most).toLong())
     var start by remember { mutableStateOf(false) }
     LaunchedEffect(nav.timePick) { if (nav.timePick) { start = true; nav.timePick = false } }
     var edit by remember { mutableStateOf<Spent?>(null) }
@@ -169,7 +179,11 @@ fun TimeScreen(b: Book, nav: Nav) {
         0 -> b.today to b.today
         1 -> weekStart(b.today) to weekStart(b.today) + 6
         2 -> LocalDate.ofEpochDay(b.today).withDayOfMonth(1).toEpochDay() to LocalDate.ofEpochDay(b.today).withDayOfMonth(1).plusMonths(1).minusDays(1).toEpochDay()
-        else -> 0L to Long.MAX_VALUE / 4
+        else -> when (span) {
+            0 -> shown.toEpochDay() to shown.plusMonths(1).minusDays(1).toEpochDay()
+            1 -> LocalDate.of(shown.year, 1, 1).toEpochDay() to LocalDate.of(shown.year, 12, 31).toEpochDay()
+            else -> 0L to Long.MAX_VALUE / 4
+        }
     }
     val list = b.spentIn(from, to)
     val total = list.sumOf { b.mins(it) }
@@ -180,12 +194,27 @@ fun TimeScreen(b: Book, nav: Nav) {
         Box(Modifier.padding(top = 10.dp)) { Stopwatch(b, onStart = { start = true }) }
         // the period as four quiet words
         Row(Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(50)).background(C.card2).padding(3.dp)) {
-            listOf(tr("Сегодня", "Today"), tr("Неделя", "Week"), tr("Месяц", "Month"), tr("Всё", "All")).forEachIndexed { i, s ->
+            listOf(tr("Сегодня", "Today"), tr("Неделя", "Week"), tr("Месяц", "Month"), tr("Период", "Period")).forEachIndexed { i, s ->
                 Text(s, style = T.smallB.copy(color = if (i == period) C.ink else C.mute), textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (i == period) C.card else Color.Transparent).tap { period = i }.padding(vertical = 8.dp))
             }
         }
+        if (period == 3) Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // which month or year; the ends of the log are the ends of the way
+            fun page(by: Int) { back = (back.coerceIn(0, most) + by).coerceIn(0, most) }
+            val older = if (span == 0) back < most else span == 1 && shown.year > first.year
+            val newer = if (span == 0) back > 0 && most > 0 else span == 1 && shown.year < month0.year
+            val step = if (span == 0) 1 else 12
+            Box(Modifier.size(40.dp).clip(CircleShape).then(if (older) Modifier.tap { page(step) } else Modifier), contentAlignment = Alignment.Center) { if (older) app.deskling.ui.components.Icon(app.deskling.ui.components.Icons.BACK, C.ink, 18.dp) }
+            Text(when (span) { 0 -> app.deskling.domain.monthName(shown.monthValue).replaceFirstChar { it.uppercase() } + " ${shown.year}"; 1 -> tr("${shown.year} год", "${shown.year}"); else -> tr("За всё время", "All the time") },
+                style = T.bodyB, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            Box(Modifier.size(40.dp).clip(CircleShape).then(if (newer) Modifier.tap { page(-step) } else Modifier), contentAlignment = Alignment.Center) { if (newer) app.deskling.ui.components.Icon(app.deskling.ui.components.Icons.NEXT, C.ink, 18.dp) }
+            listOf(tr("мес", "mo"), tr("год", "yr"), tr("всё", "all")).forEachIndexed { i, s ->
+                Text(s, style = T.smallB.copy(color = if (i == span) C.acc else C.mute), modifier = Modifier.clip(RoundedCornerShape(50)).background(if (i == span) C.accSoft else Color.Transparent).tap { span = i }.padding(horizontal = 9.dp, vertical = 7.dp))
+            }
+        }
         Dial(b, byClient, total, earned, Modifier.align(Alignment.CenterHorizontally).padding(top = 14.dp)) { client = it }
+        if (period == 3 && span < 2) Text(tr("За всё время: ", "All the time: ") + big(b.trackedMin), style = T.small, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         // the clients under the dial, as chips: pet, name, hours
         if (byClient.isNotEmpty()) FlowRow(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -215,7 +244,7 @@ fun TimeScreen(b: Book, nav: Nav) {
     client?.let { f -> ClientSheet(b, f, list.filter { it.folderId == f }, onEdit = { client = null; edit = it }) { client = null } }
     if (log) Sheet({ log = false }) {
         Text(tr("Журнал", "Log"), style = T.h2)
-        if (period == 1 || period == 2) DayBars(b, list, from, to)
+        if (period == 1 || period == 2 || (period == 3 && span == 0)) DayBars(b, list, from, to)
         LogList(b, list) { log = false; edit = it }
     }
     edit?.let { sp -> SpentSheet(b, sp) { edit = null } }
@@ -297,7 +326,7 @@ private fun Dial(b: Book, byClient: List<Pair<Long, Int>>, total: Int, earned: I
                 contentAlignment = Alignment.BottomCenter) { Mini(keeper(b, f), 38.dp, shiny = keeperShiny(b, f)) }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(hrs(total), style = T.big.copy(fontSize = 32.sp, lineHeight = 36.sp))
+            Text(big(total), style = T.big.copy(fontSize = 32.sp, lineHeight = 36.sp))
             if (earned > 0) Text(cash(b, earned), style = T.h3.copy(color = C.ok))
             else Text(tr("учтено", "logged"), style = T.small)
         }

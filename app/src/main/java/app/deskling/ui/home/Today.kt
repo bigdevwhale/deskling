@@ -110,6 +110,8 @@ fun TodayScreen(b: Book, nav: Nav) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp)).background(C.card2).tap { nav.push(Screen.TaskEdit(t.id)) }
                     .padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(24.dp).clip(CircleShape).border(1.5.dp, C.ink.copy(alpha = .3f), CircleShape).tap { c.write { tickStep(t, s.text); say(tr("Шаг сделан: ", "Step done: ") + s.text) } })
+                    // the hardest thing of the day may be a step (#47)
+                    if (b.isFrog(t) && t.frogStep == s.text) Pic("ic_frog", 24.dp, Modifier.padding(start = 8.dp))
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                         Text(s.text, style = T.bodyB)
                         val late = s.day in 1 until b.today || s.by in 1..b.today
@@ -119,6 +121,23 @@ fun TodayScreen(b: Book, nav: Nav) {
                             else if (t.deadline > 0) tr(" · срок ", " · due ") + app.deskling.domain.fmtDayShort(t.deadline) else ""),
                             style = T.small.copy(color = if (late) C.bad else C.mute), maxLines = 1)
                     }
+                }
+            }
+        }
+        // the answers it is time to ask about (#52)
+        if (b.nudges.isNotEmpty()) {
+            val c = LocalContext.current.container
+            Text(tr("Ответили?", "Any answer?"), style = T.h3, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp))
+            b.nudges.forEach { t ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp)).background(C.card2).tap { nav.push(Screen.TaskEdit(t.id)) }
+                    .padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Pic("ic_envelope", 26.dp)
+                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                        Text(t.people.joinToString(", "), style = T.bodyB, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("«${t.title}»", style = T.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(tr("завтра", "tomorrow"), style = T.smallB.copy(color = C.mute), modifier = Modifier.clip(RoundedCornerShape(50)).tap { c.write { askOn(t, b.today + 1) } }.padding(horizontal = 10.dp, vertical = 7.dp))
+                    Text(tr("ответ есть", "answered"), style = T.smallB.copy(color = Color.White), modifier = Modifier.clip(RoundedCornerShape(50)).background(C.ok).tap { c.write { answer(t) } }.padding(horizontal = 12.dp, vertical = 7.dp))
                 }
             }
         }
@@ -185,9 +204,11 @@ private fun DeskScene(b: Book, nav: Nav, top: Task?) {
 
 /** What the clerk says. */
 private fun word(b: Book, top: Task?): String = when {
+    // no whole task for today, but steps of longer ones below
+    top == null && b.stepsDue.isNotEmpty() -> tr("Сегодня только шаги – они ниже.", "Only steps today – they're below.")
     top == null && b.doneToday.isNotEmpty() -> tr("Всё сделано! Можно выдохнуть.", "All done! Breathe out.")
     top == null -> tr("Свободный день. Запиши, если что-то вспомнится.", "A free day. Jot down anything that comes up.")
-    top.frog == b.today -> tr("Начнём с трудного – потом будет легче.", "The hard one first – then it gets easier.")
+    b.isFrog(top) -> tr("Начнём с трудного – потом будет легче.", "The hard one first – then it gets easier.")
     b.overdue(top) -> tr("Это со вчера. Закроем?", "This one's from before. Shall we finish it?")
     b.inbox.isNotEmpty() -> tr("И во входящих ждут ${b.inbox.size} – загляни в «Дела».", "And ${b.inbox.size} wait in the inbox – see «Tasks».")
     else -> tr("Вот, держи. По одному – так проще.", "Here you go. One at a time – it's easier.")
@@ -233,7 +254,7 @@ private fun NowCard(b: Book, nav: Nav, t: Task, pile: Int, onLater: () -> Unit) 
             .tap { nav.push(Screen.TaskEdit(t.id)) }.padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(f?.title ?: tr("Без папки", "No folder"), style = T.smallB.copy(color = tint), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
-                if (t.frog == b.today) Text(tr("трудное дело дня", "hardest task"), style = T.tiny.copy(color = Color.White), modifier = Modifier.clip(RoundedCornerShape(50)).background(C.ok).padding(horizontal = 8.dp, vertical = 2.dp))
+                if (b.isFrog(t) && t.frogStep.isEmpty()) Text(tr("трудное дело дня", "hardest task"), style = T.tiny.copy(color = Color.White), modifier = Modifier.clip(RoundedCornerShape(50)).background(C.ok).padding(horizontal = 8.dp, vertical = 2.dp))
             }
             Text(t.title, style = T.title.copy(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 29.sp), maxLines = 3, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 6.dp))
@@ -255,7 +276,7 @@ private fun NowCard(b: Book, nav: Nav, t: Task, pile: Int, onLater: () -> Unit) 
             }
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 if (pile > 0) Text(tr("↷ потом", "↷ later"), style = T.smallB.copy(color = C.mute), modifier = Modifier.tap(onLater))
-                Text(tr("на завтра →", "tomorrow →"), style = T.smallB.copy(color = C.mute), modifier = Modifier.tap { c.write { moveTo(t, b.today + 1); say(tr("На завтра: ", "Tomorrow: ") + t.title) } })
+                Text(tr("на завтра →", "tomorrow →"), style = T.smallB.copy(color = C.mute), modifier = Modifier.tap { c.write { postpone(t, b.today + 1) } })
             }
         }
         // the red impression while stamping

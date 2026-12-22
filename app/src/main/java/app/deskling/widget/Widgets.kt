@@ -197,7 +197,7 @@ private fun Slip(ctx: Context, b: Book, p: Pal, t: Task) {
             }
             Column(GlanceModifier.defaultWeight().padding(vertical = 5.dp).clickable(actionStartActivity(Widgets.open(ctx, t.id)))) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (t.frog == b.today) {
+                    if (b.isFrog(t)) {
                         Image(ImageProvider(R.drawable.ic_frog), contentDescription = null, modifier = GlanceModifier.size(16.dp))
                         Spacer(GlanceModifier.width(4.dp))
                     }

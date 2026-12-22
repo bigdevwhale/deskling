@@ -111,7 +111,7 @@ fun TasksScreen(b: Book, nav: Nav) {
     var folder by rememberSaveable { mutableStateOf(0L) }
     var more by remember { mutableStateOf(false) }
     var pick by remember { mutableStateOf<String?>(null) }
-    fun later(t: Task) = c.write { moveTo(t, maxOf(b.today, if (t.day > 0) t.day else b.today) + 1) }
+    fun later(t: Task) = c.write { postpone(t, maxOf(b.today, if (t.day > 0) t.day else b.today) + 1) }
     fun today(t: Task) = c.write { moveTo(t, b.today) }
     val main = all.take(3)
     Column(Modifier.fillMaxSize()) {

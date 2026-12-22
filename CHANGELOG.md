@@ -6,6 +6,28 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.8.0] - 2026-12-22
+
+### Added
+- **Move all the steps at once (#49).** The checklist has «+1 day / +2 days / + a week» for every step not done yet, with their own due dates; a working day moves to a working day. If the steps run past the task's due date, the app says so and offers to move it.
+- **Call off one time of a repeating task (#48).** «Skip it» on the task goes on to the next date, and any date ahead can be called off in the calendar. The task and its other repeats stay.
+- **A step can be the hardest thing of the day (#47).** The morning briefing offers today's steps next to the tasks; the task they belong to keeps its day. A step done counts for the quests and the stamps.
+- **A reminder about an answer (#52).** «Waiting for» takes a day to ask about it: a notification comes and the task shows under «Any answer?» on Today. Tick «Answered» when it has come – the task goes on.
+- **Time for any month or year (#46).** «All» in Time gave way to «Period»: a month or a year paged by arrows, or everything.
+- **«When» from the steps (#37).** Give a step a day in a task with no date, and the task takes the day of its nearest step. A day set by hand stays.
+
+### Fixed
+- **A day past the due date is no longer let through in silence (#53).** «When» says so and offers to fix the day or the due date; so does moving a task to tomorrow.
+- **«Tomorrow →» at the briefing for every task (#51),** urgent ones and those there for a step too: then just the step moves.
+- **Tasks with nothing to do today leave Today (#50).** With all the remaining steps set for later days a task waits in «Upcoming» till the nearest one. On its due date it's still there.
+
+<!-- tg
+В «Конторе» все этапы дела можно сдвинуть разом: на день, на два или на неделю. А один повтор – отменить, не трогая остальные: например, один урок.
+Трудным делом дня теперь может быть и шаг. Ждёте ответа – поставьте день, и Контора напомнит, если его всё ещё нет.
+Время можно посмотреть за любой месяц или год.
+Если на сегодня у дела нет этапов, в «Сегодня» оно больше не висит, а день позже срока приложение молча не пропустит.
+-->
+
 ## [1.7.0] - 2026-12-16
 
 ### Added
